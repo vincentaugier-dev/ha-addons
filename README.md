@@ -1,34 +1,95 @@
-# ha-addons
+<p align="center"><img src="salaisons/logo.png" alt="Salaisons" width="320"></p>
 
-Magasin d'add-ons Home Assistant.
+<p align="center">
+  <b>Français</b> · <a href="README.en.md">English</a>
+</p>
+
+# Salaisons — app Home Assistant
+
+Suivi des salaisons maison dans Home Assistant : recettes, lots, salage sous vide, étuvage, fumage, sèche, pesées et perte de poids, fiche PDF.
+
+L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre latérale et dans l'app mobile Home Assistant, et garde toutes ses données chez vous.
+
+> [!WARNING]
+> **Sécurité alimentaire.** Salaisons est un outil de suivi. Il ne remplace ni les bonnes pratiques d'hygiène, ni la réglementation, ni l'avis d'un professionnel. Les recettes, doses (notamment de sel nitrité), durées, températures et objectifs de perte saisis ou affichés — y compris dans les exemples et les captures de cette page — **ne sont pas des recommandations**. La fabrication de produits crus séchés comporte des risques sanitaires réels ; vous en restez seul responsable. Le logiciel est fourni sans aucune garantie (voir la [licence](LICENSE)).
+
+![Liste des lots](docs/img/lots.png)
+
+## Fonctionnalités
+
+- **Catalogue d'ingrédients** par catégorie (sel, sucre, épice, aromate, ferment), avec une **dose maximale** facultative : une recette qui la dépasse est signalée.
+- **Recettes** : ingrédients en g/kg, objectif de perte, salage sous vide en **jours par kg** avec une **durée minimale**, consignes de sèche. Modifier une recette déjà utilisée crée une **nouvelle version** : chaque lot garde la recette exacte avec laquelle il a été fait.
+- **Lots** saisis **pièce par pièce** (poids avant salage). Les quantités d'ingrédients, la durée de salage de chaque pièce et la date de sortie sont calculées à la saisie.
+- **Étapes** : salage sous vide → préparation / embossage → étuvage → fumage (bois, durée) → sèche → homogénéisation sous vide → terminé. Les étapes facultatives se sautent.
+- **Pesée pré-sèche** au passage en sèche : l'app affiche la **perte totale** (depuis le poids avant salage) et la **perte en sèche**.
+- **Tour de cave** : un seul écran pour saisir les pesées de toutes les pièces en cours.
+- **Contrôle « poids en hausse »** : une pesée plus lourde que la précédente demande une confirmation (erreur de saisie ou capteur qui dérive).
+- **Fiche PDF** par lot : pièces, étapes, quantités, historique des pesées.
+- Interface claire sur ordinateur comme sur téléphone, données dans une base SQLite locale incluse dans les sauvegardes Home Assistant.
+
+| Fiche d'un lot | Tour de cave |
+|---|---|
+| ![Fiche d'un lot](docs/img/lot-coppa.png) | ![Tour de cave](docs/img/tour-de-cave.png) |
+
+| Nouveau lot | Recette |
+|---|---|
+| ![Nouveau lot](docs/img/nouveau-lot.png) | ![Recette](docs/img/recette.png) |
+
+| Sur téléphone | Fiche PDF |
+|---|---|
+| ![Mobile](docs/img/mobile-lot.png) | ![Fiche PDF](docs/img/fiche-pdf-1.png) |
+
+*Captures réalisées avec des données de démonstration.*
 
 ## Installation
 
-Paramètres → Modules complémentaires → Boutique → ⋮ → Dépôts → ajouter :
+Prérequis : **Home Assistant OS** (ou une installation Supervised), machine **x86-64**. Les installations « Container » et « Core » n'ont pas d'apps.
 
+1. Paramètres → **Apps** → **Installer une app** → ⋮ → **Dépôts**.
+2. Ajouter `https://github.com/vincentaugier-dev/ha-addons`.
+3. Installer **Salaisons**, puis **Démarrer**. Activer « Afficher dans la barre latérale ».
+
+> L'adresse se saisit dans la boutique des **Apps**, pas dans le **Marketplace** (qui installe des intégrations et des cartes, pas des apps).
+
+## Utilisation
+
+Le guide complet — parcours d'un lot, calculs, options, sauvegarde, dépannage — est dans l'onglet **Documentation** de l'app, et ici : [salaisons/DOCS.md](salaisons/DOCS.md).
+
+## Mises à jour
+
+Paramètres → Apps → Installer une app → ⋮ → **Vérifier les mises à jour**, puis **Mettre à jour** sur la fiche de l'app (cochez la sauvegarde préalable). Le schéma de la base est migré automatiquement au démarrage. Il est conseillé de **laisser la mise à jour automatique désactivée** et de lire le [journal des modifications](salaisons/CHANGELOG.md) avant chaque mise à jour.
+
+## Feuille de route
+
+- Photos par défaut par type de produit et photo par lot.
+- **Cellules de charge** (ESP32 + ESPHome) : pesée automatique des pièces témoins, poids estimé des autres pièces du lot.
+- Courbe de perte avec projection et date de fin estimée.
+- Entités Home Assistant par lot (perte, date de fin) pour les automatisations, alertes de vitesse de perte (risque de croûtage).
+
+## Contribuer
+
+Les signalements de bugs et propositions sont bienvenus dans les [issues](https://github.com/vincentaugier-dev/ha-addons/issues). Les contributions de code passent par une pull request.
+
+Développement local :
+
+```bash
+cd salaisons
+pip install -r requirements.txt
+SALAISONS_DATA=/tmp/salaisons python -m uvicorn app.main:app --port 8099
 ```
-https://github.com/vincentaugier-dev/ha-addons
-```
 
-## Add-ons
+Dans Home Assistant, l'option **Mode développement** charge le code depuis `/share/salaisons-dev/` au lieu de l'image : un redémarrage de l'app suffit pour tester une modification.
 
-| Add-on | Description |
-|---|---|
-| [Salaisons](salaisons/) | Recettes, lots, suivi de la perte de poids en sèche |
-
-## Publier une version
+### Publier une version (mainteneur)
 
 1. Monter `version` dans `salaisons/config.yaml` et compléter `salaisons/CHANGELOG.md`.
 2. Pousser sur `main`.
-3. La GitHub Action construit `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>` et pose le tag git `salaisons-v<version>`.
-4. HA propose la mise à jour.
+3. La GitHub Action construit `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>` et pose le tag `salaisons-v<version>`.
 
-Un push sans changement de version ne reconstruit rien (la version publiée est immuable). Reconstruction forcée : Actions → Build add-on → Run workflow → force.
+Un push sans changement de version ne reconstruit rien. Reconstruction forcée : Actions → Build add-on → Run workflow → *force*.
 
 ## Licence
 
 Copyright (C) 2026 Vincent Augier
 
-Ce programme est un logiciel libre : vous pouvez le redistribuer et/ou le modifier selon les termes de la
-GNU Affero General Public License publiée par la Free Software Foundation, version 3 ou (à votre choix)
-toute version ultérieure. Il est distribué sans aucune garantie. Voir [LICENSE](LICENSE).
+Ce programme est un logiciel libre : vous pouvez le redistribuer et/ou le modifier selon les termes de la GNU Affero General Public License publiée par la Free Software Foundation, version 3 ou (à votre choix) toute version ultérieure. Il est distribué **sans aucune garantie**. Voir [LICENSE](LICENSE).

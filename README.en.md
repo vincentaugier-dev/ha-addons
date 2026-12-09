@@ -1,0 +1,97 @@
+<p align="center"><img src="salaisons/logo.png" alt="Salaisons" width="320"></p>
+
+<p align="center">
+  <a href="README.md">Français</a> · <b>English</b>
+</p>
+
+# Salaisons — Home Assistant app
+
+Track home-cured meats (*salaisons*) in Home Assistant: recipes, batches, vacuum curing, fermentation, smoking, drying, weighings and weight loss, PDF sheet.
+
+The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar and in the Home Assistant mobile app, and keeps all its data on your own system.
+
+> The user interface is currently in **French** only. This documentation is available in both languages.
+
+> [!WARNING]
+> **Food safety.** Salaisons is a tracking tool. It does not replace good hygiene practice, regulations, or professional advice. The recipes, doses (curing salt / nitrite in particular), durations, temperatures and weight-loss targets entered or displayed — including in the examples and screenshots on this page — **are not recommendations**. Making raw dry-cured products carries real health risks; you alone are responsible for them. The software comes with no warranty whatsoever (see the [license](LICENSE)).
+
+![Batch list](docs/img/lots.png)
+
+## Features
+
+- **Ingredient catalogue** by category (salt, sugar, spice, aromatic, starter culture), with an optional **maximum dose**: any recipe exceeding it is flagged.
+- **Recipes**: ingredients in g/kg, weight-loss target, vacuum curing time in **days per kg** with a **minimum duration**, drying set-points. Editing a recipe that is already used by a batch creates a **new version**, so every batch keeps the exact recipe it was made with.
+- **Batches** entered **piece by piece** (weight before salting). Ingredient quantities, curing time per piece and release date are computed as you type.
+- **Stages**: vacuum curing → preparation / casing → fermentation → smoking (wood, duration) → drying → vacuum equalisation → done. Optional stages can be skipped.
+- **Pre-drying weighing** when moving to drying: the app shows both **total loss** (from the weight before salting) and **loss during drying**.
+- **Cellar round** (*Tour de cave*): one screen to record the weighings of every piece in progress.
+- **"Weight increase" check**: a weighing heavier than the previous one must be confirmed (typing error or drifting sensor).
+- **PDF sheet** per batch: pieces, stages, quantities, weighing history.
+- Clean interface on desktop and phone; data in a local SQLite database included in Home Assistant backups.
+
+| Batch | Cellar round |
+|---|---|
+| ![Batch](docs/img/lot-coppa.png) | ![Cellar round](docs/img/tour-de-cave.png) |
+
+| New batch | Recipe |
+|---|---|
+| ![New batch](docs/img/nouveau-lot.png) | ![Recipe](docs/img/recette.png) |
+
+| On a phone | PDF sheet |
+|---|---|
+| ![Mobile](docs/img/mobile-lot.png) | ![PDF sheet](docs/img/fiche-pdf-1.png) |
+
+*Screenshots taken with demo data.*
+
+## Installation
+
+Requirements: **Home Assistant OS** (or a Supervised install) on an **x86-64** machine. "Container" and "Core" installs have no apps.
+
+1. Settings → **Apps** → **Install app** → ⋮ → **Repositories**.
+2. Add `https://github.com/vincentaugier-dev/ha-addons`.
+3. Install **Salaisons**, then **Start**. Enable "Show in sidebar".
+
+> Add the URL in the **Apps** store, not in the **Marketplace** (which installs integrations and cards, not apps).
+
+## Usage
+
+The full guide — batch workflow, calculations, options, backup, troubleshooting — is in the app's **Documentation** tab, and here: [salaisons/DOCS.md](salaisons/DOCS.md#english).
+
+## Updates
+
+Settings → Apps → Install app → ⋮ → **Check for updates**, then **Update** on the app page (tick the backup option). The database schema is migrated automatically on start-up. Keeping **automatic updates disabled** and reading the [changelog](salaisons/CHANGELOG.md) before each update is recommended.
+
+## Roadmap
+
+- Default photo per product type and photo per batch.
+- **Load cells** (ESP32 + ESPHome): automatic weighing of reference pieces, estimated weight for the rest of the batch.
+- Weight-loss curve with projection and estimated end date.
+- Home Assistant entities per batch (loss, end date) for automations; loss-rate alerts (case-hardening risk).
+
+## Contributing
+
+Bug reports and suggestions are welcome in the [issues](https://github.com/vincentaugier-dev/ha-addons/issues). Code contributions go through a pull request.
+
+Local development:
+
+```bash
+cd salaisons
+pip install -r requirements.txt
+SALAISONS_DATA=/tmp/salaisons python -m uvicorn app.main:app --port 8099
+```
+
+In Home Assistant, the **Development mode** option loads the code from `/share/salaisons-dev/` instead of the image: restarting the app is enough to test a change.
+
+### Releasing (maintainer)
+
+1. Bump `version` in `salaisons/config.yaml` and update `salaisons/CHANGELOG.md`.
+2. Push to `main`.
+3. The GitHub Action builds `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>` and creates the `salaisons-v<version>` tag.
+
+A push without a version change rebuilds nothing. Forced rebuild: Actions → Build add-on → Run workflow → *force*.
+
+## License
+
+Copyright (C) 2026 Vincent Augier
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed **without any warranty**. See [LICENSE](LICENSE).

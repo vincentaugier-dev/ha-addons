@@ -1,14 +1,143 @@
 # Salaisons
 
-Suivi des salaisons : recettes, lots, phases (salage sous vide, étuvage, sèche, homogénéisation) et perte de poids mesurée par cellules de charge (ESPHome).
+[Français](#français) · [English](#english)
 
-## Options
+---
+
+## Français
+
+### Avertissement — sécurité alimentaire
+
+Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hygiène, ni la réglementation, ni l'avis d'un professionnel. Les doses (notamment de sel nitrité), durées, températures et objectifs de perte que vous saisissez restent sous votre seule responsabilité ; les valeurs des exemples ne sont pas des recommandations. L'app calcule et alerte, elle ne valide pas une recette. Logiciel fourni sans garantie (AGPL-3.0).
+
+### Principe
+
+| Objet | Rôle |
+|---|---|
+| **Ingrédient** | Élément du catalogue (sel, sucre, épice, aromate, ferment, autre), avec une dose max facultative. |
+| **Recette** | Ingrédients en g/kg, objectif de perte, règle de salage, consignes de sèche. Versionnée. |
+| **Lot** | Une fabrication : une recette, une date de début, des pièces. Code automatique `S-2026-01` (S saucisson, C coppa, L lonzo, M magret). |
+| **Pièce** | Un morceau du lot, avec son **poids avant salage** (référence de toutes les pertes). |
+| **Étape** | Phase du lot, avec dates de début et de fin. |
+| **Pesée** | Poids d'une pièce à une date : pré-sèche, manuelle, finale (puis cellule de charge, à venir). |
+
+### Parcours d'un lot
+
+1. **Ingrédients** — vérifiez le catalogue (onglet *Ingrédients*). Ajoutez vos épices ; indiquez une *dose max* pour les ingrédients à surveiller : toute recette qui la dépasse affiche une alerte. Un ingrédient *inactif* n'est plus proposé mais reste dans les recettes existantes.
+2. **Recette** — *Recettes → Nouvelle recette* : produit, objectif de perte, ingrédients en g/kg. Cochez *Salage sous vide* pour indiquer la durée en **jours/kg** et, si besoin, une **durée minimale**. Les consignes de température et d'hygrométrie de sèche sont indicatives.
+3. **Lot** — *Lots → Nouveau lot* : choisissez la recette et la date, saisissez le poids de **chaque pièce avant salage** (la touche Entrée ajoute une ligne). Le panneau de droite calcule en direct le poids total, la cible, les **quantités à peser** et la date de fin de salage.
+4. **Étapes** — sur la fiche du lot, *Passer à l'étape suivante* :
+   - ordre : salage sous vide → préparation / embossage → étuvage → fumage → sèche → homogénéisation sous vide → terminé ;
+   - on peut **sauter** des étapes, pas revenir en arrière ;
+   - **fumage** : mélange de bois et durée en heures ;
+   - **sèche** : saisissez la **pesée pré-sèche** de chaque pièce (recommandé) ;
+   - **terminer** : saisissez la pesée finale ; le lot passe en *Terminé*.
+5. **Pesées** — *Tour de cave* liste toutes les pièces des lots en cours : saisissez les poids du jour (laissez vide ce que vous ne pesez pas) et enregistrez.
+6. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées.
+
+### Calculs
+
+| Valeur | Formule |
+|---|---|
+| Quantité d'un ingrédient | dose (g/kg) × poids total des pièces au départ (kg) |
+| Durée de salage d'une pièce | max(durée minimale ; ⌈poids (kg) × jours/kg⌉), au moins 1 jour |
+| Fin de salage du lot | date de début + durée de la pièce la plus longue |
+| Poids cible | poids avant salage × (1 − objectif) |
+| Perte totale | 1 − dernier poids / poids avant salage |
+| Perte en sèche | 1 − dernier poids / poids pré-sèche |
+
+### Contrôle « poids en hausse »
+
+Une pesée plus lourde que la précédente de la même pièce est refusée tant que vous ne la confirmez pas ; pour une toute première pesée, la référence est le poids avant salage + 5 % (enrobage d'épices). Cela attrape les fautes de frappe et, plus tard, un capteur qui dérive.
+
+### Versions de recette
+
+Modifier une recette **non utilisée** la met à jour. Modifier une recette **déjà utilisée** par un lot crée la version suivante (v2, v3…) et archive l'ancienne : chaque lot garde la recette exacte avec laquelle il a été fait. Une recette utilisée ne peut pas être supprimée.
+
+### Options
 
 | Option | Rôle |
 |---|---|
-| `dev_mode` | Charge le code depuis `/share/salaisons-dev/app` au lieu de l'image. Un simple redémarrage de l'add-on applique les modifications. |
-| `log_level` | Niveau de log. |
+| `dev_mode` | Charge le code depuis `/share/salaisons-dev/app` au lieu de l'image. Un redémarrage de l'app applique les modifications. Laisser désactivé en usage normal. |
+| `log_level` | Niveau de détail du journal de l'app. |
 
-## Données
+### Données et sauvegarde
 
-Base SQLite et photos dans `/data` : conservées entre mises à jour, incluses dans les sauvegardes HA.
+La base SQLite est dans `/data` de l'app : elle est conservée lors des mises à jour et incluse dans les **sauvegardes Home Assistant** (complètes, ou partielles en cochant l'app). Rien n'est envoyé à l'extérieur.
+
+### Dépannage
+
+- **« API injoignable » / page vide** : consultez le journal de l'app (onglet *Journal*), puis redémarrez-la.
+- **La mise à jour n'apparaît pas** : *Apps → Installer une app → ⋮ → Vérifier les mises à jour*, puis rechargez la page (Ctrl+F5).
+- **Revenir à la version précédente** : restaurez la sauvegarde partielle de l'app faite avant la mise à jour.
+
+---
+
+## English
+
+> The user interface is currently in French. Main labels: *Lots* = batches, *Recettes* = recipes, *Tour de cave* = cellar round, *Ingrédients* = ingredients, *Étape* = stage, *Pesée* = weighing.
+
+### Warning — food safety
+
+Salaisons is a **tracking** tool. It does not replace good hygiene practice, regulations, or professional advice. The doses (curing salt / nitrite in particular), durations, temperatures and loss targets you enter are your sole responsibility; example values are not recommendations. The app calculates and warns; it does not validate a recipe. Software provided without warranty (AGPL-3.0).
+
+### Concepts
+
+| Object | Role |
+|---|---|
+| **Ingredient** | Catalogue item (salt, sugar, spice, aromatic, starter culture, other), with an optional max dose. |
+| **Recipe** | Ingredients in g/kg, loss target, curing rule, drying set-points. Versioned. |
+| **Batch** (*lot*) | One production run: a recipe, a start date, pieces. Automatic code `S-2026-01` (S saucisson, C coppa, L lonzo, M magret). |
+| **Piece** | One piece of meat in the batch, with its **weight before salting** (the reference for every loss figure). |
+| **Stage** (*étape*) | A phase of the batch, with start and end dates. |
+| **Weighing** (*pesée*) | A piece's weight on a date: pre-drying, manual, final (load cell to come). |
+
+### Batch workflow
+
+1. **Ingredients** — check the catalogue (*Ingrédients* tab). Add your spices; set a *max dose* on ingredients you want to watch: any recipe exceeding it shows a warning. An *inactive* ingredient is no longer offered but stays in existing recipes.
+2. **Recipe** — *Recettes → Nouvelle recette*: product, loss target, ingredients in g/kg. Tick *Salage sous vide* (vacuum curing) to enter the time in **days per kg** and, if needed, a **minimum duration**. Drying temperature and humidity are indicative.
+3. **Batch** — *Lots → Nouveau lot*: pick the recipe and the date, enter the weight of **each piece before salting** (Enter adds a row). The right-hand panel computes live the total weight, the target, the **quantities to weigh out** and the end of curing.
+4. **Stages** — on the batch page, *Passer à l'étape suivante* (next stage):
+   - order: vacuum curing → preparation / casing → fermentation → smoking → drying → vacuum equalisation → done;
+   - stages can be **skipped**, not reversed;
+   - **smoking**: wood blend and duration in hours;
+   - **drying**: enter each piece's **pre-drying weight** (recommended);
+   - **finish**: enter the final weighing; the batch becomes *Terminé* (done).
+5. **Weighings** — *Tour de cave* lists every piece of the batches in progress: enter today's weights (leave blank what you don't weigh) and save.
+6. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history.
+
+### Calculations
+
+| Value | Formula |
+|---|---|
+| Ingredient quantity | dose (g/kg) × total starting weight of the pieces (kg) |
+| Curing time of a piece | max(minimum duration; ⌈weight (kg) × days/kg⌉), at least 1 day |
+| End of batch curing | start date + time of the longest piece |
+| Target weight | weight before salting × (1 − target) |
+| Total loss | 1 − latest weight / weight before salting |
+| Loss during drying | 1 − latest weight / pre-drying weight |
+
+### "Weight increase" check
+
+A weighing heavier than the previous one for the same piece is rejected until you confirm it; for the very first weighing the reference is the weight before salting + 5 % (spice coating). This catches typos and, later on, a drifting sensor.
+
+### Recipe versions
+
+Editing an **unused** recipe updates it. Editing a recipe **already used** by a batch creates the next version (v2, v3…) and archives the old one, so every batch keeps the exact recipe it was made with. A recipe in use cannot be deleted.
+
+### Options
+
+| Option | Role |
+|---|---|
+| `dev_mode` | Loads the code from `/share/salaisons-dev/app` instead of the image. Restarting the app applies changes. Keep it off in normal use. |
+| `log_level` | Log verbosity. |
+
+### Data and backup
+
+The SQLite database lives in the app's `/data` folder: it is kept across updates and included in **Home Assistant backups** (full, or partial with the app selected). Nothing is sent outside your system.
+
+### Troubleshooting
+
+- **"API injoignable" (API unreachable) / blank page**: check the app log (*Log* tab), then restart the app.
+- **Update not showing**: *Apps → Install app → ⋮ → Check for updates*, then reload the page (Ctrl+F5).
+- **Roll back**: restore the partial backup of the app taken before the update.
