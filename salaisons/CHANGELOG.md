@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Licence AGPL-3.0-or-later, lien vers le code source dans l'en-tête.
+
 ## 0.3.0
 
 - Étapes de lot : salage sous vide → préparation/embossage → étuvage → fumage → sèche → homogénéisation → terminé (étapes facultatives sautables).

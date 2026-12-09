@@ -24,3 +24,11 @@ https://github.com/vincentaugier-dev/ha-addons
 4. HA propose la mise à jour.
 
 Un push sans changement de version ne reconstruit rien (la version publiée est immuable). Reconstruction forcée : Actions → Build add-on → Run workflow → force.
+
+## Licence
+
+Copyright (C) 2026 Vincent Augier
+
+Ce programme est un logiciel libre : vous pouvez le redistribuer et/ou le modifier selon les termes de la
+GNU Affero General Public License publiée par la Free Software Foundation, version 3 ou (à votre choix)
+toute version ultérieure. Il est distribué sans aucune garantie. Voir [LICENSE](LICENSE).

@@ -11,12 +11,13 @@ WORKDIR /opt/salaisons
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY run.py .
+COPY LICENSE run.py ./
 COPY app/ ./app/
 
 LABEL io.hass.type="addon" \
       io.hass.version="${BUILD_VERSION}" \
       io.hass.arch="${BUILD_ARCH}" \
-      org.opencontainers.image.source="https://github.com/vincentaugier-dev/ha-addons"
+      org.opencontainers.image.source="https://github.com/vincentaugier-dev/ha-addons" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 CMD ["python", "/opt/salaisons/run.py"]
