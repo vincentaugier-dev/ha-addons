@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- Cellules de charge : affectation d'une pièce à une cellule (1 à 4) sur la fiche du lot ; collecte automatique des poids depuis Home Assistant, avec rattrapage par l'historique du recorder.
+- Pièces sans cellule : poids et perte estimés d'après les pièces témoins du lot.
+- Courbe de perte (cellules et pesées manuelles), vitesse de perte sur 72 h, date estimée d'atteinte de l'objectif.
+- Entités publiées `sensor.salaisons_cellule_1` à `_4` (perte, nom, poids, cible, objectif atteint) pour l'écran du séchoir et les automatisations.
+- Tour de cave : état des 4 cellules, collecte à la demande.
+- Options : entités des cellules, intervalle de collecte.
+- Firmware ESPHome fourni dans `esphome/` (4 × HX711, tare et étalonnage depuis Home Assistant, écran LCD 1602 I²C).
+- Migration du schéma v4 → v5.
+
 ## 0.4.0
 
 - Photos : illustration fournie pour chaque produit, photo par défaut personnalisable par produit, photo propre à un lot (prise directement avec le téléphone).

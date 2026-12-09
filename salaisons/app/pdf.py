@@ -9,7 +9,7 @@ PHASES = {
     "salage_sous_vide": "Salage sous vide", "preparation": "Préparation / embossage", "etuvage": "Étuvage",
     "fumage": "Fumage", "seche": "Sèche", "homogeneisation": "Sous vide - homogénéisation",
 }
-SOURCES = {"pre_seche": "pré-sèche", "final": "finale", "manuel": "manuelle", "cellule": "cellule"}
+SOURCES = {"pre_seche": "pré-sèche", "final": "finale", "manuel": "manuelle"}
 ACCENT = (224, 122, 79)
 GRIS = (110, 100, 92)
 
@@ -100,9 +100,21 @@ def fiche_lot(lot: dict) -> bytes:
     # Pièces
     h2(f"Pièces - {len(lot['pieces'])} - {_g(lot['poids_total_g'])} au départ")
     table(["#", "Départ", "Pré-sèche", "Dernier poids", "Le", "Perte totale", "Perte sèche", "Cible"],
-          [[p["numero"], _g(p["poids_depart_g"]), _g(p["poids_pre_seche_g"]), _g(p["dernier_poids_g"]),
+          [[p["numero"], _g(p["poids_depart_g"]), _g(p["poids_pre_seche_g"]), ("~" if p.get("estime") else "") + _g(p["dernier_poids_g"]),
             _d(p["derniere_pesee"]), _pct(p["perte_pct"]), _pct(p["perte_seche_pct"]), _g(p["cible_g"])] for p in lot["pieces"]],
           [10, 22, 24, 26, 22, 24, 24, w - 152], ["L", "R", "R", "R", "R", "R", "R", "R"])
+
+    notes = []
+    if any(p.get("estime") for p in lot["pieces"]):
+        notes.append("~ : poids estimé d'après les pièces témoins sur cellule")
+    if lot.get("vitesse_pct_j"):
+        notes.append(f"vitesse de perte (72 h) : {lot['vitesse_pct_j']:g} %/j".replace(".", ","))
+    if lot.get("fin_estimee"):
+        notes.append(f"objectif atteint vers le {_d(lot['fin_estimee'])} au rythme actuel")
+    if notes:
+        doc.set_font("Helvetica", size=9)
+        doc.set_text_color(*GRIS)
+        doc.multi_cell(0, 5, _t(" - ".join(notes)), new_x="LMARGIN", new_y="NEXT")
 
     # Étapes
     h2("Étapes")

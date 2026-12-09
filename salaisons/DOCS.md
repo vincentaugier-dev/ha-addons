@@ -42,6 +42,21 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 - Les photos sont réduites (1600 px) avant l'envoi, réencodées en JPEG et **débarrassées de leurs métadonnées** (EXIF, position GPS). Formats : ceux que votre navigateur sait ouvrir (JPEG, PNG, WebP ; HEIC selon le navigateur).
 - *Produits* permet aussi d'**ajouter un produit** (ventrèche, bresaola…) avec son **code de lot** (1 à 3 lettres, unique) : `V-2026-01`.
 
+### Cellules de charge
+
+Matériel, câblage, firmware ESPHome et étalonnage : voir `esphome/README.md` dans le [dépôt](https://github.com/vincentaugier-dev/ha-addons/tree/main/esphome).
+
+1. **Tarez** la cellule crochet vide (bouton *Cellule N tarer* dans Home Assistant), puis accrochez la pièce.
+2. Sur la fiche du lot, colonne **Cellule**, choisissez le numéro de la cellule : la pièce devient **témoin**. Une cellule ne porte qu'une pièce à la fois ; une cellule occupée est indiquée dans la liste.
+3. L'app lit le poids toutes les `intervalle_collecte` secondes (option, 120 s par défaut) et récupère aussi l'**historique** de Home Assistant : une coupure de l'app ne fait pas perdre de mesures (dans la limite de conservation du recorder, 10 jours par défaut).
+4. Les **autres pièces du lot** reçoivent un poids **estimé** (≈) : même perte que la moyenne des témoins, tant qu'elles n'ont pas de pesée manuelle plus récente.
+5. La fiche du lot affiche la **courbe de perte**, la **vitesse** sur 72 h et la **date estimée** d'atteinte de l'objectif au rythme actuel (la perte ralentit en fin de sèche : la date réelle est en général plus tardive).
+6. À la fin du lot, les cellules sont libérées automatiquement.
+
+*Tour de cave* montre l'état des 4 cellules (valeur en direct, pièce affectée) et permet une collecte immédiate.
+
+**Entités publiées** : `sensor.salaisons_cellule_1` à `_4` — état = perte en % ; attributs `nom`, `lot`, `piece`, `poids_g`, `depart_g`, `cible_g`, `objectif_pct`, `objectif_atteint`, `mesure_le`. Elles alimentent l'écran du séchoir et vos automatisations ; elles sont recréées par l'app quelques minutes après un redémarrage de Home Assistant.
+
 ### Calculs
 
 | Valeur | Formule |
@@ -52,6 +67,8 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 | Poids cible | poids avant salage × (1 − objectif) |
 | Perte totale | 1 − dernier poids / poids avant salage |
 | Perte en sèche | 1 − dernier poids / poids pré-sèche |
+| Poids estimé (pièce sans cellule) | poids avant salage × (1 − perte moyenne des témoins) |
+| Vitesse de perte | (poids il y a 72 h − dernier poids) / poids avant salage, par jour |
 
 ### Contrôle « poids en hausse »
 
@@ -65,6 +82,8 @@ Modifier une recette **non utilisée** la met à jour. Modifier une recette **d�
 
 | Option | Rôle |
 |---|---|
+| `cellules` | Entités de poids (en g) des cellules 1 à 4, dans l'ordre. Par défaut, celles du firmware fourni. |
+| `intervalle_collecte` | Fréquence de lecture des cellules, en secondes (30 à 3600). |
 | `dev_mode` | Charge le code depuis `/share/salaisons-dev/app` au lieu de l'image. Un redémarrage de l'app applique les modifications. Laisser désactivé en usage normal. |
 | `log_level` | Niveau de détail du journal de l'app. |
 
@@ -122,6 +141,21 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 - Photos are downscaled (1600 px) before upload, re-encoded as JPEG and **stripped of metadata** (EXIF, GPS location). Formats: whatever your browser can open (JPEG, PNG, WebP; HEIC depending on the browser).
 - *Produits* also lets you **add a product** (ventrèche, bresaola…) with its **batch code** (1–3 letters, unique): `V-2026-01`.
 
+### Load cells
+
+Hardware, wiring, ESPHome firmware and calibration: see `esphome/README.md` in the [repository](https://github.com/vincentaugier-dev/ha-addons/tree/main/esphome).
+
+1. **Tare** the cell with the hook empty (*Cellule N tarer* button in Home Assistant), then hang the piece.
+2. On the batch page, **Cellule** column, pick the cell number: the piece becomes a **reference piece**. A cell holds one piece at a time; occupied cells are shown in the list.
+3. The app reads the weight every `intervalle_collecte` seconds (option, 120 s by default) and also fetches Home Assistant **history**, so an app outage loses no readings (within the recorder retention, 10 days by default).
+4. The **other pieces of the batch** get an **estimated** weight (≈): the average loss of the reference pieces, until they have a more recent manual weighing.
+5. The batch page shows the **loss curve**, the 72-hour **loss rate** and the **estimated date** for reaching the target at the current rate (loss slows down near the end of drying: the real date is usually later).
+6. When the batch is finished, its cells are released automatically.
+
+*Tour de cave* shows the state of the 4 cells (live value, assigned piece) and can trigger an immediate collection.
+
+**Published entities**: `sensor.salaisons_cellule_1` to `_4` — state = loss in %; attributes `nom`, `lot`, `piece`, `poids_g`, `depart_g`, `cible_g`, `objectif_pct`, `objectif_atteint`, `mesure_le`. They feed the dryer display and your automations; the app recreates them a few minutes after a Home Assistant restart.
+
 ### Calculations
 
 | Value | Formula |
@@ -132,6 +166,8 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 | Target weight | weight before salting × (1 − target) |
 | Total loss | 1 − latest weight / weight before salting |
 | Loss during drying | 1 − latest weight / pre-drying weight |
+| Estimated weight (piece without a cell) | weight before salting × (1 − average loss of the reference pieces) |
+| Loss rate | (weight 72 h ago − latest weight) / weight before salting, per day |
 
 ### "Weight increase" check
 
@@ -145,6 +181,8 @@ Editing an **unused** recipe updates it. Editing a recipe **already used** by a 
 
 | Option | Role |
 |---|---|
+| `cellules` | Weight entities (in g) of cells 1 to 4, in order. Defaults match the supplied firmware. |
+| `intervalle_collecte` | How often the cells are read, in seconds (30–3600). |
 | `dev_mode` | Loads the code from `/share/salaisons-dev/app` instead of the image. Restarting the app applies changes. Keep it off in normal use. |
 | `log_level` | Log verbosity. |
 

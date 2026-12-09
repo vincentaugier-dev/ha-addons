@@ -137,9 +137,25 @@ function perteMoy(l) {
 
 async function viewLot(id) {
   const l = await api(`lots/${id}`);
+  const enCours = l.statut !== "termine";
+  const [cel, cb] = await Promise.all([
+    enCours ? api("cellules").catch(() => null) : null,
+    l.pieces.some(p => p.nb_mesures || p.pesees.length) ? api(`lots/${id}/courbe`).catch(() => null) : null,
+  ]);
+  const occupe = {};
+  if (cel) for (const c of cel.cellules) if (c.piece) occupe[c.cellule] = c.piece;
+  async function affecter(p, v) {
+    try { await api(`pieces/${p.id}/cellule`, { method: "PUT", body: { cellule: v ? +v : null } });
+      toast(v ? `Pièce #${p.numero} sur la cellule ${v}` : `Pièce #${p.numero} retirée de sa cellule`); route();
+    } catch (e) { toast(e.message, true); route(); }
+  }
+  const selCellule = p => h("select", { "aria-label": `Cellule de la pièce ${p.numero}`, style: "height:34px;width:auto;padding:0 6px", onchange: e => affecter(p, e.target.value) },
+    h("option", { value: "" }, "—"),
+    [1, 2, 3, 4].map(n => { const o = occupe[n]; const pris = o && o.id !== p.id;
+      return h("option", { value: n, selected: p.cellule === n, disabled: pris }, pris ? `${n} · ${o.lot} #${o.numero}` : `${n}`); }));
   const ph = l.phase_courante;
   const enSalage = ph && ph.type === "salage_sous_vide";
-  const cols = [["#", 0], ["Départ", 1], ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
+  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
   async function changerPhoto() {
     try { if (await envoyerPhoto(`lots/${l.id}/photo`)) route(); } catch (e) { toast(e.message, true); }
   }
@@ -169,13 +185,14 @@ async function viewLot(id) {
           h("table", {},
             h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c[1] ? "num" : null }, c[0])))),
             h("tbody", {}, l.pieces.map(p => h("tr", {},
-              h("td", {}, p.numero), h("td", { class: "num" }, fmtG(p.poids_depart_g)),
+              h("td", {}, p.numero), enCours ? h("td", {}, selCellule(p)) : null, h("td", { class: "num" }, fmtG(p.poids_depart_g)),
               enSalage ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(l.cree_le.slice(0, 10), p.jours_salage)))] : null,
               h("td", { class: "num" }, p.poids_pre_seche_g ? fmtG(p.poids_pre_seche_g) : "—"),
-              h("td", { class: "num" }, p.dernier_poids_g ? [fmtG(p.dernier_poids_g), h("div", { class: "sub" }, fmtD(p.derniere_pesee.slice(0, 10)))] : "—"),
+              h("td", { class: "num" }, p.dernier_poids_g ? [(p.estime ? "≈ " : "") + fmtG(p.dernier_poids_g), h("div", { class: "sub" }, sourceLabel(p))] : "—"),
               h("td", { class: "num" }, h("strong", {}, fmtP(p.perte_pct))),
               h("td", { class: "num" }, fmtP(p.perte_seche_pct)),
               h("td", { class: "num" }, fmtG(p.cible_g))))))),
+        cb && (cb.series.length || cb.pesees.length > 1) ? h("section", { class: "panel" }, h("h2", {}, "Courbe de perte"), courbeSVG(cb), legende(cb)) : null,
         l.etapes_suivantes.length ? etapeForm(l) : null,
         h("section", { class: "panel" },
           h("h2", {}, "Étapes"),
@@ -190,6 +207,8 @@ async function viewLot(id) {
         h("section", { class: "panel" },
           h("div", { class: "sub" }, "Poids total de départ"), h("div", { class: "big" }, fmtG(l.poids_total_g)),
           perteMoy(l) != null ? [h("div", { class: "sub" }, "Perte moyenne"), h("div", { class: "big" }, fmtP(perteMoy(l)))] : null,
+          l.vitesse_pct_j != null ? [h("div", { class: "sub" }, "Vitesse (72 h, cellules)"), h("div", { class: "big" }, `${fmtN(l.vitesse_pct_j, 2)} %/j`)] : null,
+          l.fin_estimee ? [h("div", { class: "sub" }, "Objectif atteint vers (au rythme actuel)"), h("div", { class: "big" }, fmtD(l.fin_estimee))] : null,
           ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${(PHASES[ph.type] || ph.type).toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
         quantitesPanel(l.quantites, l.poids_total_g))),
   ];
@@ -236,8 +255,29 @@ function etapeForm(l) {
     h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Valider l'étape")));
 }
 
+async function cellulesPanel() {
+  let cel;
+  try { cel = await api("cellules"); } catch { return null; }
+  async function collecter() {
+    try { const r = await api("cellules/collecter", { method: "POST" }); toast(r.ha ? `${r.nouvelles} nouvelle${r.nouvelles > 1 ? "s" : ""} mesure${r.nouvelles > 1 ? "s" : ""}` : "Home Assistant non joignable"); route(); }
+    catch (e) { toast(e.message, true); }
+  }
+  return h("section", { class: "panel" },
+    h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Cellules de charge"),
+      h("button", { type: "button", class: "btn sm", onclick: collecter }, "Collecter maintenant")),
+    !cel.ha ? h("div", { class: "alert" }, "Home Assistant non joignable : les cellules ne sont pas lues (normal hors Home Assistant).") : null,
+    h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(220px,1fr))" }, cel.cellules.map(c => h("div", { class: "card", style: "background:var(--bg)" },
+      h("div", { class: "row", style: "justify-content:space-between" }, h("strong", {}, `Cellule ${c.cellule}`),
+        c.direct && !isNaN(parseFloat(c.direct.etat)) ? h("span", { class: "pill" }, `${fmtN(parseFloat(c.direct.etat), 0)} ${c.direct.unite || "g"}`) : h("span", { class: "pill warn" }, c.direct ? c.direct.etat : "pas de valeur")),
+      c.piece ? h("a", { href: `#/lots/${c.piece.lot_id}` }, `${c.piece.recette} · ${c.piece.lot} #${c.piece.numero}`) : h("span", { class: "sub" }, "Libre — affecter une pièce depuis la fiche d'un lot"),
+      c.piece && c.piece.derniere_mesure ? h("span", { class: "sub" }, `dernière mesure ${fmtG(c.piece.derniere_mesure.poids_g)} · ${fmtD(c.piece.derniere_mesure.horodatage.slice(0, 10))} ${c.piece.derniere_mesure.horodatage.slice(11, 16)}`) : null,
+      h("span", { class: "sub", style: "word-break:break-all" }, c.entite || "entité non configurée")))),
+    h("div", { class: "sub" }, `Collecte automatique toutes les ${cel.intervalle} s.`));
+}
+
 async function viewCave() {
   const lots = (await api("lots")).filter(l => l.statut !== "termine");
+  const panneauCellules = await cellulesPanel();
   const st = { date: today() };
   async function submit(e) {
     e.preventDefault();
@@ -252,6 +292,7 @@ async function viewCave() {
   return [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Tour de cave"),
       h("div", { class: "sub" }, "Pesées manuelles de toutes les pièces en cours. Laisse vide ce que tu ne pèses pas."))),
+    panneauCellules,
     lots.length ? h("form", { class: "panel", onsubmit: submit },
       h("div", { class: "fields" }, h("label", {}, "Date des pesées", h("input", { type: "date", value: st.date, onchange: e => (st.date = e.target.value) }))),
       lots.map(l => h("div", { style: "overflow-x:auto" },
@@ -260,12 +301,60 @@ async function viewCave() {
           h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", { class: "num" }, "Départ"), h("th", { class: "num" }, "Dernier poids"), h("th", { class: "num" }, "Perte"), h("th", { class: "num" }, "Cible"), h("th", { class: "num" }, "Nouveau poids (g)"))),
           h("tbody", {}, l.pieces.map(p => h("tr", {},
             h("td", {}, p.numero), h("td", { class: "num" }, fmtG(p.poids_depart_g)),
-            h("td", { class: "num" }, p.dernier_poids_g ? `${fmtG(p.dernier_poids_g)} · ${fmtD(p.derniere_pesee.slice(0, 10))}` : "—"),
+            h("td", { class: "num" }, p.dernier_poids_g ? `${p.estime ? "≈ " : ""}${fmtG(p.dernier_poids_g)} · ${sourceLabel(p)}` : "—"),
             h("td", { class: "num" }, fmtP(p.perte_pct)), h("td", { class: "num" }, fmtG(p.cible_g)),
             h("td", { class: "num" }, h("input", { name: `p${p.id}`, inputmode: "decimal", style: "width:120px;margin-left:auto", "aria-label": `Poids ${l.code} pièce ${p.numero}` })))))))),
       h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer les pesées")))
       : h("div", { class: "empty" }, "Aucun lot en cours."),
   ];
+}
+
+function sourceLabel(p) {
+  const d = p.derniere_pesee ? `${fmtD(p.derniere_pesee.slice(0, 10))}${p.derniere_pesee.length > 10 ? " " + p.derniere_pesee.slice(11, 16) : ""}` : "";
+  if (p.source_dernier === "cellule") return `cellule ${p.cellule || ""} · ${d}`;
+  if (p.source_dernier === "estimation") return "estimé (témoins)";
+  return d;
+}
+
+const COULEURS = ["#E07A4F", "#8FB8E0", "#9CCB96", "#E8B04A"];
+function courbeSVG(cb) {
+  const W = 640, H = 240, L = 40, R = 12, T = 12, B = 28;
+  const t = iso => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).getTime();
+  const t0 = t(cb.debut);
+  const tous = [...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le)), Date.now()];
+  if (cb.fin_estimee) tous.push(t(cb.fin_estimee));
+  const t1 = Math.max(...tous) + 86400000;
+  const yMax = Math.ceil(Math.max(cb.objectif + 5, ...cb.series.flatMap(s => s.points.map(p => p[1])), ...cb.pesees.map(p => p.perte)) / 10) * 10;
+  const X = v => L + (v - t0) / (t1 - t0) * (W - L - R), Y = v => T + (1 - v / yMax) * (H - T - B);
+  let g = "";
+  for (let v = 0; v <= yMax; v += 10) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#3A2E25"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" fill="#B5A99C" font-size="11">${v} %</text>`;
+  const jours = (t1 - t0) / 86400000, pas = jours > 60 ? 14 : jours > 20 ? 7 : jours > 8 ? 2 : 1;
+  for (let d = 0; d <= jours; d += pas) { const x = X(t0 + d * 86400000);
+    g += `<text x="${x}" y="${H - 8}" text-anchor="middle" fill="#B5A99C" font-size="11">J${d}</text>`; }
+  g += `<line x1="${L}" x2="${W - R}" y1="${Y(cb.objectif)}" y2="${Y(cb.objectif)}" stroke="#9CCB96" stroke-dasharray="5 5"/>`;
+  g += `<text x="${W - R}" y="${Y(cb.objectif) - 5}" text-anchor="end" fill="#9CCB96" font-size="11">objectif ${cb.objectif} %</text>`;
+  cb.series.forEach((s, i) => {
+    const pts = s.points.map(p => `${X(t(p[0])).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+    g += `<polyline points="${pts}" fill="none" stroke="${COULEURS[i % 4]}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  });
+  if (cb.fin_estimee && cb.series.length) {
+    const der = cb.series.map(s => s.points[s.points.length - 1]);
+    const tx = Math.max(...der.map(p => t(p[0]))), py = der.reduce((a, p) => a + p[1], 0) / der.length;
+    g += `<line x1="${X(tx)}" y1="${Y(py)}" x2="${X(t(cb.fin_estimee))}" y2="${Y(cb.objectif)}" stroke="#E07A4F" stroke-opacity=".6" stroke-width="2" stroke-dasharray="4 5"/>`;
+  }
+  for (const p of cb.pesees) g += `<circle cx="${X(t(p.le))}" cy="${Y(p.perte)}" r="3.5" fill="#F3EDE6" stroke="#17130F" stroke-width="1"/>`;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", "100%");
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Courbe de perte en pourcentage depuis le début du lot");
+  svg.innerHTML = g;
+  return svg;
+}
+function legende(cb) {
+  return h("div", { class: "row sub" },
+    cb.series.map((s, i) => h("span", { style: `color:${COULEURS[i % 4]}` }, `━ pièce #${s.numero} (cellule)`)),
+    cb.pesees.length ? h("span", { style: "color:#F3EDE6" }, "● pesées manuelles") : null,
+    cb.fin_estimee ? h("span", { style: "color:#E07A4F" }, "┅ projection") : null,
+    h("span", { style: "color:#9CCB96" }, "┅ objectif"));
 }
 
 function quantitesPanel(qs, total) {

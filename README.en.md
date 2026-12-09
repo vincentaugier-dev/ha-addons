@@ -29,6 +29,7 @@ The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar an
 - **PDF sheet** per batch: pieces, stages, quantities, weighing history, photo.
 - **Photos**: a built-in illustration per product, replaceable by your own default photo; a photo for each batch, taken straight from the phone. Metadata (including GPS location) is stripped on save.
 - **Custom products** (ventrèche, bresaola…) with their batch code letter.
+- **Load cells** (ESP32 + HX711, ESPHome firmware included): one reference piece per cell, automatic weighing, estimated loss for the rest of the batch, **weight-loss curve**, loss rate and estimated date for reaching the target, Home Assistant entities for the dryer display and automations.
 - Clean interface on desktop and phone; data in a local SQLite database included in Home Assistant backups.
 
 | Batch | Cellar round |
@@ -67,11 +68,14 @@ The full guide — batch workflow, calculations, options, backup, troubleshootin
 
 Settings → Apps → Install app → ⋮ → **Check for updates**, then **Update** on the app page (tick the backup option). The database schema is migrated automatically on start-up. Keeping **automatic updates disabled** and reading the [changelog](salaisons/CHANGELOG.md) before each update is recommended.
 
+## Load cells
+
+The dryer's ESPHome firmware (4 cells, LCD), wiring, mounting and calibration are described in [esphome/README.md](esphome/README.md#english).
+
 ## Roadmap
 
-- **Load cells** (ESP32 + ESPHome): automatic weighing of reference pieces, estimated weight for the rest of the batch.
-- Weight-loss curve with projection and estimated end date.
-- Home Assistant entities per batch (loss, end date) for automations; loss-rate alerts (case-hardening risk).
+- Loss-rate alerts (case-hardening risk) and humidity control.
+- English user interface.
 
 ## Contributing
 

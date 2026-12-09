@@ -1,5 +1,5 @@
 name: Salaisons
-version: "0.4.0"
+version: "0.5.0"
 slug: salaisons
 description: Recettes, lots et suivi de la perte de poids des salaisons
 url: https://github.com/vincentaugier-dev/ha-addons/tree/main/salaisons
@@ -22,8 +22,17 @@ map:
 backup_exclude:
   - "*.tmp"
 options:
+  cellules:
+    - sensor.sechoir_salaisons_cellule_1_poids
+    - sensor.sechoir_salaisons_cellule_2_poids
+    - sensor.sechoir_salaisons_cellule_3_poids
+    - sensor.sechoir_salaisons_cellule_4_poids
+  intervalle_collecte: 120
   dev_mode: false
   log_level: info
 schema:
+  cellules:
+    - str?
+  intervalle_collecte: int(30,3600)
   dev_mode: bool
   log_level: list(debug|info|warning|error)

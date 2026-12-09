@@ -1,4 +1,10 @@
 configuration:
+  cellules:
+    name: Entités des cellules
+    description: Capteurs de poids (en g) des cellules 1 à 4, dans l'ordre. Valeurs par défaut du firmware ESPHome fourni.
+  intervalle_collecte:
+    name: Intervalle de collecte (s)
+    description: Fréquence de lecture des cellules dans Home Assistant.
   dev_mode:
     name: Mode développement
     description: Charge le code depuis /share/salaisons-dev au lieu de l'image.

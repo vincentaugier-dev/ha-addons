@@ -70,3 +70,4 @@ input[type=checkbox]{accent-color:var(--accent)}
   .split>.side{position:static}
   .hero{margin:-20px -14px 20px;height:240px}
 }
+#view>.panel+.panel,#view>.panel+form,#view>form+.panel{margin-top:20px}

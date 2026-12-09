@@ -123,6 +123,17 @@ MIGRATIONS: list[str] = [
     UPDATE produit_type SET prefixe = 'M' WHERE code = 'magret';
     ALTER TABLE lot ADD COLUMN photo TEXT;
     """,
+    # 5 — mesures des cellules de charge (séparées des pesées manuelles), date d'affectation
+    """
+    CREATE TABLE mesure (
+        piece_id INTEGER NOT NULL REFERENCES piece(id) ON DELETE CASCADE,
+        horodatage TEXT NOT NULL,          -- heure locale, ISO sans fuseau, comme les pesées
+        poids_g REAL NOT NULL,
+        cellule INTEGER NOT NULL,
+        PRIMARY KEY (piece_id, horodatage)
+    );
+    ALTER TABLE piece ADD COLUMN cellule_depuis TEXT;
+    """,
 ]
 
 

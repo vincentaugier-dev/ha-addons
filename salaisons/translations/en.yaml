@@ -1,4 +1,10 @@
 configuration:
+  cellules:
+    name: Load cell entities
+    description: Weight sensors (in g) of cells 1 to 4, in order. Defaults match the supplied ESPHome firmware.
+  intervalle_collecte:
+    name: Collection interval (s)
+    description: How often the load cells are read from Home Assistant.
   dev_mode:
     name: Development mode
     description: Load the code from /share/salaisons-dev instead of the image.

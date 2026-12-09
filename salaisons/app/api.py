@@ -11,7 +11,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import db, pdf, photos
+import asyncio
+
+from . import collecte, config, db, ha, pdf, photos
 
 router = APIRouter(prefix="/api")
 
@@ -334,10 +336,52 @@ def _lot(c, lid: int) -> dict:
             p["jours_salage"] = jours_salage(p["poids_depart_g"], out["jours_salage_par_kg"], out["salage_min_jours"])
     for p in out["pieces"]:
         _piece_stats(c, p, out["objectif_perte_pct"])
+    _estimations(out)
     out["image"] = image(out["type_code"], out["photo_type"], out["photo"])
     out["phase_courante"] = next((p for p in reversed(out["phases"]) if not p["fin"]), None)
     out["etapes_suivantes"] = etapes_suivantes(out["phase_courante"]) if out["statut"] != "termine" else []
     return out
+
+
+def _vitesse(c, p: dict) -> None:
+    """Vitesse de perte (points de % par jour) sur les dernières 72 h de mesures de la cellule."""
+    ms = c.execute("""SELECT horodatage, poids_g FROM mesure WHERE piece_id=?
+                      AND horodatage >= (SELECT datetime(MAX(horodatage), '-3 days') FROM mesure WHERE piece_id=?)
+                      ORDER BY horodatage""", (p["id"], p["id"])).fetchall()
+    if len(ms) < 2:
+        return
+    t0, t1 = datetime.fromisoformat(ms[0]["horodatage"]), datetime.fromisoformat(ms[-1]["horodatage"])
+    jours = (t1 - t0).total_seconds() / 86400
+    if jours >= 0.5:
+        p["vitesse_pct_j"] = round((ms[0]["poids_g"] - ms[-1]["poids_g"]) / p["poids_depart_g"] * 100 / jours, 2)
+
+
+def _estimations(lot: dict) -> None:
+    """Pièces sans cellule : même perte que la moyenne des pièces témoins du lot (sur cellule),
+    tant qu'elles n'ont pas de pesée manuelle plus récente que la dernière mesure des témoins."""
+    tem = [p for p in lot["pieces"] if p["nb_mesures"] and p["perte_pct"] is not None]
+    lot["temoins"] = len(tem)
+    lot["vitesse_pct_j"] = lot["fin_estimee"] = None
+    if not tem:
+        return
+    perte = sum(p["perte_pct"] for p in tem) / len(tem)
+    ref = max(p["derniere_pesee"] for p in tem)
+    for p in lot["pieces"]:
+        if p["nb_mesures"] or (p["derniere_pesee"] and p["derniere_pesee"] >= ref):
+            continue
+        p["estime"] = True
+        p["dernier_poids_g"] = round(p["poids_depart_g"] * (1 - perte / 100), 1)
+        p["derniere_pesee"] = ref
+        p["source_dernier"] = "estimation"
+        p["perte_pct"] = round(perte, 1)
+        pre = p["poids_pre_seche_g"]
+        p["perte_seche_pct"] = round((1 - p["dernier_poids_g"] / pre) * 100, 1) if pre else None
+    v = [p["vitesse_pct_j"] for p in tem if p["vitesse_pct_j"]]
+    if v:
+        lot["vitesse_pct_j"] = round(sum(v) / len(v), 2)
+        reste = lot["objectif_perte_pct"] - perte
+        if lot["vitesse_pct_j"] > 0 and reste > 0:
+            lot["fin_estimee"] = (datetime.fromisoformat(ref) + timedelta(days=reste / lot["vitesse_pct_j"])).date().isoformat()
 
 
 def _piece_stats(c, p: dict, objectif: float) -> None:
@@ -345,8 +389,19 @@ def _piece_stats(c, p: dict, objectif: float) -> None:
         "SELECT horodatage, poids_g, source FROM pesee WHERE piece_id=? ORDER BY horodatage", (p["id"],)))
     last = p["pesees"][-1] if p["pesees"] else None
     pre = next((x["poids_g"] for x in reversed(p["pesees"]) if x["source"] == "pre_seche"), None)
+    m = c.execute("SELECT horodatage, poids_g, cellule FROM mesure WHERE piece_id=? ORDER BY horodatage DESC LIMIT 1",
+                  (p["id"],)).fetchone()
+    p["nb_mesures"] = c.execute("SELECT COUNT(*) FROM mesure WHERE piece_id=?", (p["id"],)).fetchone()[0]
+    p["source_dernier"] = last["source"] if last else None
+    if m and (not last or m["horodatage"] > last["horodatage"]):
+        last = {"horodatage": m["horodatage"], "poids_g": m["poids_g"]}
+        p["source_dernier"] = "cellule"
     p["dernier_poids_g"] = last["poids_g"] if last else None
     p["derniere_pesee"] = last["horodatage"] if last else None
+    p["estime"] = False
+    p["vitesse_pct_j"] = None
+    if p["nb_mesures"]:
+        _vitesse(c, p)
     p["poids_pre_seche_g"] = pre
     p["cible_g"] = round(p["poids_depart_g"] * (1 - objectif / 100), 1)
     p["perte_pct"] = round((1 - last["poids_g"] / p["poids_depart_g"]) * 100, 1) if last else None
@@ -470,6 +525,7 @@ def passer_etape(lid: int, body: EtapeIn) -> dict:
         c.execute("UPDATE phase SET fin=? WHERE id=?", (body.date.isoformat(), cur["id"]))
         if body.type == "termine":
             c.execute("UPDATE lot SET statut='termine', termine_le=? WHERE id=?", (body.date.isoformat(), lid))
+            c.execute("UPDATE piece SET cellule=NULL WHERE lot_id=?", (lid,))
         else:
             c.execute("INSERT INTO phase (lot_id, type, debut, bois, duree_h, notes) VALUES (?,?,?,?,?,?)",
                       (lid, body.type, body.date.isoformat(), body.bois if body.type == "fumage" else None,
@@ -528,3 +584,78 @@ def delete_lot_photo(lid: int) -> dict:
         out = _lot(c, lid)
     photos.delete(old)
     return out
+
+
+# ---------- cellules de charge ----------
+
+class CelluleIn(BaseModel):
+    cellule: int | None = Field(default=None, ge=1, le=4)
+
+
+@router.put("/pieces/{pid}/cellule")
+def affecter_cellule(pid: int, body: CelluleIn) -> dict:
+    with db.connect() as c:
+        p = c.execute("""SELECT pi.*, l.statut FROM piece pi JOIN lot l ON l.id = pi.lot_id WHERE pi.id=?""", (pid,)).fetchone()
+        if not p:
+            raise HTTPException(404, "Pièce introuvable")
+        if body.cellule and p["statut"] == "termine":
+            raise HTTPException(409, "Lot terminé")
+        if body.cellule:
+            autre = c.execute("""SELECT l.code, pi.numero FROM piece pi JOIN lot l ON l.id = pi.lot_id
+                                 WHERE pi.cellule=? AND pi.id != ? AND l.statut != 'termine'""", (body.cellule, pid)).fetchone()
+            if autre:
+                raise HTTPException(409, f"La cellule {body.cellule} porte déjà {autre['code']} #{autre['numero']}")
+        if body.cellule != p["cellule"]:
+            c.execute("UPDATE piece SET cellule=?, cellule_depuis=? WHERE id=?",
+                      (body.cellule, datetime.now().isoformat(timespec="seconds") if body.cellule else None, pid))
+        collecte.publier(c) if ha.disponible() else None
+        return {"piece_id": pid, "cellule": body.cellule}
+
+
+@router.get("/cellules")
+def list_cellules() -> dict:
+    out = []
+    with db.connect() as c:
+        actives = {p["cellule"]: p for p in collecte._actives(c)}
+        for n in range(1, 5):
+            ent = config.entite_cellule(n)
+            p = actives.get(n)
+            d = {"cellule": n, "entite": ent, "piece": None, "direct": None}
+            if p:
+                lot_id = c.execute("SELECT lot_id FROM piece WHERE id=?", (p["id"],)).fetchone()[0]
+                m = c.execute("SELECT horodatage, poids_g FROM mesure WHERE piece_id=? ORDER BY horodatage DESC LIMIT 1",
+                              (p["id"],)).fetchone()
+                d["piece"] = {"id": p["id"], "numero": p["numero"], "lot": p["lot"], "lot_id": lot_id, "recette": p["recette"],
+                              "depart_g": p["poids_depart_g"], "depuis": p["cellule_depuis"],
+                              "derniere_mesure": dict(m) if m else None}
+            try:
+                e = ha.etat(ent)
+                if e:
+                    d["direct"] = {"etat": e["state"], "le": ha.local_naif(e["last_updated"]),
+                                   "unite": e.get("attributes", {}).get("unit_of_measurement")}
+            except Exception as ex:
+                d["erreur"] = str(ex)
+            out.append(d)
+    return {"ha": ha.disponible(), "cellules": out, "intervalle": config.options()["intervalle_collecte"]}
+
+
+@router.post("/cellules/collecter")
+async def collecter_maintenant() -> dict:
+    return await asyncio.to_thread(collecte.collecter)
+
+
+@router.get("/lots/{lid}/courbe")
+def courbe(lid: int) -> dict:
+    with db.connect() as c:
+        lot = _lot(c, lid)
+        series = []
+        for p in lot["pieces"]:
+            if not p["nb_mesures"]:
+                continue
+            pts = c.execute("""SELECT substr(horodatage, 1, 13) || ':00:00' AS h, AVG(poids_g) AS g FROM mesure
+                               WHERE piece_id=? GROUP BY substr(horodatage, 1, 13) ORDER BY h""", (p["id"],)).fetchall()
+            series.append({"numero": p["numero"], "points": [[r["h"], round((1 - r["g"] / p["poids_depart_g"]) * 100, 2)] for r in pts]})
+        pesees = [{"numero": p["numero"], "le": x["horodatage"], "perte": round((1 - x["poids_g"] / p["poids_depart_g"]) * 100, 2)}
+                  for p in lot["pieces"] for x in p["pesees"]]
+    return {"debut": lot["cree_le"][:10], "objectif": lot["objectif_perte_pct"], "series": series, "pesees": pesees,
+            "fin_estimee": lot["fin_estimee"]}

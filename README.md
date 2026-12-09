@@ -27,6 +27,7 @@ L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre
 - **Fiche PDF** par lot : pièces, étapes, quantités, historique des pesées, photo.
 - **Photos** : une illustration par produit, remplaçable par votre photo par défaut ; une photo propre à chaque lot, prise directement avec le téléphone. Les métadonnées (dont la position GPS) sont supprimées à l'enregistrement.
 - **Produits personnalisés** (ventrèche, bresaola…) avec leur code de lot.
+- **Cellules de charge** (ESP32 + HX711, firmware ESPHome fourni) : une pièce témoin par cellule, pesée automatique, perte estimée pour les autres pièces du lot, **courbe de perte**, vitesse et date estimée d'atteinte de l'objectif, entités Home Assistant pour l'écran du séchoir et les automatisations.
 - Interface claire sur ordinateur comme sur téléphone, données dans une base SQLite locale incluse dans les sauvegardes Home Assistant.
 
 | Fiche d'un lot | Tour de cave |
@@ -65,11 +66,14 @@ Le guide complet — parcours d'un lot, calculs, options, sauvegarde, dépannage
 
 Paramètres → Apps → Installer une app → ⋮ → **Vérifier les mises à jour**, puis **Mettre à jour** sur la fiche de l'app (cochez la sauvegarde préalable). Le schéma de la base est migré automatiquement au démarrage. Il est conseillé de **laisser la mise à jour automatique désactivée** et de lire le [journal des modifications](salaisons/CHANGELOG.md) avant chaque mise à jour.
 
+## Cellules de charge
+
+Le firmware ESPHome du séchoir (4 cellules, écran LCD), le câblage, le montage et l'étalonnage sont décrits dans [esphome/README.md](esphome/README.md).
+
 ## Feuille de route
 
-- **Cellules de charge** (ESP32 + ESPHome) : pesée automatique des pièces témoins, poids estimé des autres pièces du lot.
-- Courbe de perte avec projection et date de fin estimée.
-- Entités Home Assistant par lot (perte, date de fin) pour les automatisations, alertes de vitesse de perte (risque de croûtage).
+- Alertes de vitesse de perte (risque de croûtage) et pilotage de l'hygrométrie.
+- Traduction de l'interface en anglais.
 
 ## Contribuer
 

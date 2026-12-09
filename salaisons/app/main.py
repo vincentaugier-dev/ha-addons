@@ -12,7 +12,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+import asyncio
+
+from . import collecte, db
 from .api import router
 
 log = logging.getLogger("salaisons")
@@ -24,7 +26,9 @@ VERSION = os.environ.get("ADDON_VERSION", "dev")
 async def lifespan(_: FastAPI):
     schema = db.migrate()
     log.info("Salaisons %s démarré, schéma v%d", VERSION, schema)
+    tache = asyncio.create_task(collecte.boucle())
     yield
+    tache.cancel()
 
 
 app = FastAPI(title="Salaisons", lifespan=lifespan, docs_url=None, redoc_url=None)
