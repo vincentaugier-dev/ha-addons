@@ -1,0 +1,138 @@
+"""Fiche PDF d'un lot (fpdf2, polices de base : texte ramené en latin-1)."""
+from datetime import date
+
+from fpdf import FPDF
+
+PHASES = {
+    "salage_sous_vide": "Salage sous vide", "preparation": "Préparation / embossage", "etuvage": "Étuvage",
+    "fumage": "Fumage", "seche": "Sèche", "homogeneisation": "Sous vide - homogénéisation",
+}
+SOURCES = {"pre_seche": "pré-sèche", "final": "finale", "manuel": "manuelle", "cellule": "cellule"}
+ACCENT = (224, 122, 79)
+GRIS = (110, 100, 92)
+
+
+def _t(s) -> str:
+    s = "" if s is None else str(s)
+    for a, b in {"−": "-", "→": "->", "…": "...", "’": "'", " ": " ", " ": " ", "–": "-", "—": "-"}.items():
+        s = s.replace(a, b)
+    return s.encode("latin-1", "replace").decode("latin-1")
+
+
+def _g(g) -> str:
+    if g is None:
+        return "-"
+    return f"{g / 1000:.2f} kg".replace(".", ",") if g >= 1000 else f"{g:.0f} g"
+
+
+def _pct(p) -> str:
+    return "-" if p is None else f"{p:.1f} %".replace(".", ",")
+
+
+def _d(iso) -> str:
+    if not iso:
+        return "-"
+    y, m, d = iso[:10].split("-")
+    return f"{d}/{m}/{y}"
+
+
+class _Doc(FPDF):
+    def footer(self):
+        self.set_y(-12)
+        self.set_font("Helvetica", size=8)
+        self.set_text_color(*GRIS)
+        self.cell(0, 5, _t(f"Salaisons - édité le {date.today().strftime('%d/%m/%Y')} - page {self.page_no()}"), align="C")
+
+
+def fiche_lot(lot: dict) -> bytes:
+    doc = _Doc(format="A4")
+    doc.set_auto_page_break(True, margin=18)
+    doc.set_margins(16, 16, 16)
+    doc.add_page()
+    w = doc.epw
+
+    def h2(txt):
+        doc.ln(4)
+        doc.set_font("Helvetica", "B", 12)
+        doc.set_text_color(0)
+        doc.cell(0, 8, _t(txt), new_x="LMARGIN", new_y="NEXT")
+        doc.set_draw_color(*ACCENT)
+        doc.line(doc.l_margin, doc.get_y(), doc.l_margin + w, doc.get_y())
+        doc.ln(2)
+
+    def table(cols, data, widths, aligns):
+        doc.set_font("Helvetica", "B", 9)
+        doc.set_text_color(*GRIS)
+        for c, wd, al in zip(cols, widths, aligns):
+            doc.cell(wd, 6, _t(c), align=al)
+        doc.ln()
+        doc.set_font("Helvetica", size=10)
+        doc.set_text_color(0)
+        for r in data:
+            for v, wd, al in zip(r, widths, aligns):
+                doc.cell(wd, 6, _t(v), align=al)
+            doc.ln()
+
+    # En-tête
+    doc.set_font("Helvetica", size=10)
+    doc.set_text_color(*ACCENT)
+    doc.cell(0, 6, _t(f"{lot['type_libelle']} - lot {lot['code']}"), new_x="LMARGIN", new_y="NEXT")
+    doc.set_font("Helvetica", "B", 22)
+    doc.set_text_color(0)
+    doc.cell(0, 11, _t(lot["recette_nom"]), new_x="LMARGIN", new_y="NEXT")
+    doc.set_font("Helvetica", size=10)
+    doc.set_text_color(*GRIS)
+    statut = f"terminé le {_d(lot['termine_le'])}" if lot["statut"] == "termine" else \
+        f"en cours : {PHASES.get(lot['phase_courante']['type'], lot['phase_courante']['type'])}" if lot["phase_courante"] else ""
+    doc.cell(0, 6, _t(f"Recette v{lot['recette_version']} - début le {_d(lot['cree_le'])} - objectif -{lot['objectif_perte_pct']:g} % - {statut}"),
+             new_x="LMARGIN", new_y="NEXT")
+
+    # Pièces
+    h2(f"Pièces - {len(lot['pieces'])} - {_g(lot['poids_total_g'])} au départ")
+    table(["#", "Départ", "Pré-sèche", "Dernier poids", "Le", "Perte totale", "Perte sèche", "Cible"],
+          [[p["numero"], _g(p["poids_depart_g"]), _g(p["poids_pre_seche_g"]), _g(p["dernier_poids_g"]),
+            _d(p["derniere_pesee"]), _pct(p["perte_pct"]), _pct(p["perte_seche_pct"]), _g(p["cible_g"])] for p in lot["pieces"]],
+          [10, 22, 24, 26, 22, 24, 24, w - 152], ["L", "R", "R", "R", "R", "R", "R", "R"])
+
+    # Étapes
+    h2("Étapes")
+    rows = []
+    for ph in lot["phases"]:
+        det = []
+        if ph.get("bois"):
+            det.append(f"bois : {ph['bois']}")
+        if ph.get("duree_h"):
+            det.append(f"{ph['duree_h']:g} h")
+        if ph.get("notes"):
+            det.append(ph["notes"])
+        fin = _d(ph["fin"]) if ph["fin"] else (f"prévu {_d(ph['fin_prevue'])}" if ph["fin_prevue"] else "en cours")
+        rows.append([PHASES.get(ph["type"], ph["type"]), _d(ph["debut"]), fin, " - ".join(det)[:60]])
+    table(["Étape", "Début", "Fin", "Détails"], rows, [52, 24, 30, w - 106], ["L", "L", "L", "L"])
+
+    # Recette
+    h2(f"Quantités pour {_g(lot['poids_total_g'])}")
+    table(["Ingrédient", "Dose", "Quantité"],
+          [[q["nom"], f"{q['g_par_kg']:g} g/kg", f"{q['quantite_g']:g} g".replace(".", ",")] for q in lot["quantites"]],
+          [80, 40, 40], ["L", "R", "R"])
+    if lot.get("jours_salage_par_kg"):
+        doc.set_font("Helvetica", size=9)
+        doc.set_text_color(*GRIS)
+        mini = f", minimum {lot['salage_min_jours']} j" if lot.get("salage_min_jours") else ""
+        doc.cell(0, 6, _t(f"Salage sous vide : {lot['jours_salage_par_kg']:g} j/kg{mini}"), new_x="LMARGIN", new_y="NEXT")
+
+    # Historique des pesées
+    pesees = [(p["numero"], x) for p in lot["pieces"] for x in p["pesees"]]
+    if pesees:
+        h2("Pesées")
+        pesees.sort(key=lambda t: (t[1]["horodatage"], t[0]))
+        table(["Date", "Pièce", "Poids", "Type"],
+              [[_d(x["horodatage"]), f"#{n}", _g(x["poids_g"]), "    " + SOURCES.get(x["source"], x["source"])] for n, x in pesees[-60:]],
+              [30, 20, 30, 40], ["L", "L", "R", "L"])
+
+    if lot.get("notes"):
+        h2("Notes")
+        doc.set_font("Helvetica", size=10)
+        doc.set_text_color(0)
+        doc.multi_cell(0, 5, _t(lot["notes"]))
+
+    return bytes(doc.output())

@@ -1,12 +1,14 @@
 """API REST : catalogue d'ingrédients, recettes versionnées, lots et pièces."""
 import math
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from datetime import date as Date
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, pdf
 
 router = APIRouter(prefix="/api")
 
@@ -91,6 +93,7 @@ class RecetteIn(BaseModel):
     jours_salage_par_kg: float | None = Field(default=None, gt=0, le=60)
     seche_temp_c: float | None = Field(default=None, ge=0, le=30)
     seche_hr_pct: float | None = Field(default=None, ge=30, le=100)
+    salage_min_jours: int | None = Field(default=None, ge=1, le=90)
     notes: str | None = None
     ingredients: list[LigneIn] = []
 
@@ -147,10 +150,10 @@ def create_recette(body: RecetteIn) -> dict:
         try:
             rid = c.execute("""
                 INSERT INTO recette (produit_type_id, nom, version, objectif_perte_pct, jours_salage_par_kg,
-                                     seche_temp_c, seche_hr_pct, notes)
-                VALUES (?,?,1,?,?,?,?,?)""",
+                                     seche_temp_c, seche_hr_pct, salage_min_jours, notes)
+                VALUES (?,?,1,?,?,?,?,?,?)""",
                 (body.produit_type_id, body.nom.strip(), body.objectif_perte_pct, body.jours_salage_par_kg,
-                 body.seche_temp_c, body.seche_hr_pct, body.notes)).lastrowid
+                 body.seche_temp_c, body.seche_hr_pct, body.salage_min_jours, body.notes)).lastrowid
         except sqlite3.IntegrityError:
             raise HTTPException(422, "Type de produit inconnu")
         _write_lignes(c, rid, body.ingredients)
@@ -166,18 +169,18 @@ def update_recette(rid: int, body: RecetteIn) -> dict:
         if old["archivee"]:
             raise HTTPException(409, "Version archivée : modifier la dernière version")
         vals = (body.produit_type_id, body.objectif_perte_pct, body.jours_salage_par_kg,
-                body.seche_temp_c, body.seche_hr_pct, body.notes)
+                body.seche_temp_c, body.seche_hr_pct, body.salage_min_jours, body.notes)
         if old["nb_lots"]:
             new_id = c.execute("""
                 INSERT INTO recette (produit_type_id, nom, version, objectif_perte_pct, jours_salage_par_kg,
-                                     seche_temp_c, seche_hr_pct, notes)
-                VALUES (?,?,?,?,?,?,?,?)""",
+                                     seche_temp_c, seche_hr_pct, salage_min_jours, notes)
+                VALUES (?,?,?,?,?,?,?,?,?)""",
                 (vals[0], old["nom"], old["version"] + 1, *vals[1:])).lastrowid
             c.execute("UPDATE recette SET archivee=1 WHERE id=?", (rid,))
             rid = new_id
         else:
             c.execute("""UPDATE recette SET produit_type_id=?, objectif_perte_pct=?, jours_salage_par_kg=?,
-                         seche_temp_c=?, seche_hr_pct=?, notes=? WHERE id=?""", (*vals, rid))
+                         seche_temp_c=?, seche_hr_pct=?, salage_min_jours=?, notes=? WHERE id=?""", (*vals, rid))
         _write_lignes(c, rid, body.ingredients)
         return _recette(c, rid)
 
@@ -199,8 +202,8 @@ class LotIn(BaseModel):
     notes: str | None = None
 
 
-def jours_salage(poids_g: float, jours_par_kg: float) -> int:
-    return max(1, math.ceil(poids_g / 1000 * jours_par_kg))
+def jours_salage(poids_g: float, jours_par_kg: float, min_jours: int | None = None) -> int:
+    return max(min_jours or 1, math.ceil(poids_g / 1000 * jours_par_kg))
 
 
 def quantites(recette: dict, total_g: float) -> list[dict]:
@@ -211,7 +214,7 @@ def quantites(recette: dict, total_g: float) -> list[dict]:
 def _lot(c, lid: int) -> dict:
     r = c.execute("""
         SELECT l.*, r.nom AS recette_nom, r.version AS recette_version, r.objectif_perte_pct,
-               r.jours_salage_par_kg, t.code AS type_code, t.libelle AS type_libelle
+               r.jours_salage_par_kg, r.salage_min_jours, t.code AS type_code, t.libelle AS type_libelle
         FROM lot l JOIN recette r ON r.id = l.recette_id JOIN produit_type t ON t.id = r.produit_type_id
         WHERE l.id=?""", (lid,)).fetchone()
     if not r:
@@ -224,9 +227,25 @@ def _lot(c, lid: int) -> dict:
     out["quantites"] = quantites(_recette(c, out["recette_id"]), total)
     if out["jours_salage_par_kg"]:
         for p in out["pieces"]:
-            p["jours_salage"] = jours_salage(p["poids_depart_g"], out["jours_salage_par_kg"])
+            p["jours_salage"] = jours_salage(p["poids_depart_g"], out["jours_salage_par_kg"], out["salage_min_jours"])
+    for p in out["pieces"]:
+        _piece_stats(c, p, out["objectif_perte_pct"])
     out["phase_courante"] = next((p for p in reversed(out["phases"]) if not p["fin"]), None)
+    out["etapes_suivantes"] = etapes_suivantes(out["phase_courante"]) if out["statut"] != "termine" else []
     return out
+
+
+def _piece_stats(c, p: dict, objectif: float) -> None:
+    p["pesees"] = rows(c.execute(
+        "SELECT horodatage, poids_g, source FROM pesee WHERE piece_id=? ORDER BY horodatage", (p["id"],)))
+    last = p["pesees"][-1] if p["pesees"] else None
+    pre = next((x["poids_g"] for x in reversed(p["pesees"]) if x["source"] == "pre_seche"), None)
+    p["dernier_poids_g"] = last["poids_g"] if last else None
+    p["derniere_pesee"] = last["horodatage"] if last else None
+    p["poids_pre_seche_g"] = pre
+    p["cible_g"] = round(p["poids_depart_g"] * (1 - objectif / 100), 1)
+    p["perte_pct"] = round((1 - last["poids_g"] / p["poids_depart_g"]) * 100, 1) if last else None
+    p["perte_seche_pct"] = round((1 - last["poids_g"] / pre) * 100, 1) if last and pre else None
 
 
 @router.get("/lots")
@@ -257,10 +276,127 @@ def create_lot(body: LotIn) -> dict:
         c.executemany("INSERT INTO piece (lot_id, numero, poids_depart_g) VALUES (?,?,?)",
                       [(lid, i + 1, p) for i, p in enumerate(body.pieces)])
         if rec["jours_salage_par_kg"]:
-            j = max(jours_salage(p, rec["jours_salage_par_kg"]) for p in body.pieces)
+            j = max(jours_salage(p, rec["jours_salage_par_kg"], rec["salage_min_jours"]) for p in body.pieces)
             c.execute("INSERT INTO phase (lot_id, type, debut, fin_prevue) VALUES (?,?,?,?)",
                       (lid, "salage_sous_vide", body.debut.isoformat(), (body.debut + timedelta(days=j)).isoformat()))
         else:
             c.execute("INSERT INTO phase (lot_id, type, debut) VALUES (?,?,?)",
                       (lid, "preparation", body.debut.isoformat()))
         return _lot(c, lid)
+
+
+# ---------- étapes ----------
+
+ETAPES = ["salage_sous_vide", "preparation", "etuvage", "fumage", "seche", "homogeneisation"]
+SOURCE_ETAPE = {"seche": "pre_seche", "termine": "final"}
+
+
+def etapes_suivantes(courante: dict | None) -> list[str]:
+    if not courante:
+        return []
+    i = ETAPES.index(courante["type"]) if courante["type"] in ETAPES else -1
+    return ETAPES[i + 1:] + ["termine"]
+
+
+def _ts(d: date) -> str:
+    now = datetime.now()
+    return (now if d == now.date() else datetime.combine(d, datetime.min.time()).replace(hour=12)).isoformat(timespec="seconds")
+
+
+def _hausses(c, pesees: list[tuple[int, float, str]]) -> list[dict]:
+    """Pesées plus lourdes que la précédente de la même pièce : saisie erronée ou capteur qui dérive."""
+    out = []
+    for pid, g, ts in pesees:
+        prev = c.execute("""SELECT p.poids_g, pi.numero, l.code FROM pesee p JOIN piece pi ON pi.id = p.piece_id
+                            JOIN lot l ON l.id = pi.lot_id WHERE p.piece_id=? AND p.horodatage < ?
+                            ORDER BY p.horodatage DESC LIMIT 1""", (pid, ts)).fetchone()
+        if prev and g > prev["poids_g"]:
+            out.append({"piece_id": pid, "lot": prev["code"], "numero": prev["numero"],
+                        "precedent_g": prev["poids_g"], "nouveau_g": g})
+        elif not prev:
+            # pas encore de pesée : comparaison au poids de départ, 5 % de tolérance (enrobage d'épices)
+            dep = c.execute("""SELECT pi.poids_depart_g, pi.numero, l.code FROM piece pi JOIN lot l ON l.id = pi.lot_id
+                               WHERE pi.id=?""", (pid,)).fetchone()
+            if dep and g > dep["poids_depart_g"] * 1.05:
+                out.append({"piece_id": pid, "lot": dep["code"], "numero": dep["numero"],
+                            "precedent_g": dep["poids_depart_g"], "nouveau_g": g})
+    return out
+
+
+def _enregistrer(c, pesees: list[tuple[int, float, str]], source: str, force: bool) -> None:
+    for pid, g, _ in pesees:
+        if not (0 < g <= 20000):
+            raise HTTPException(422, "Poids hors plage (0–20 kg)")
+        if not c.execute("SELECT 1 FROM piece WHERE id=?", (pid,)).fetchone():
+            raise HTTPException(422, f"Pièce {pid} inconnue")
+    if not force:
+        h = _hausses(c, pesees)
+        if h:
+            raise HTTPException(409, {"code": "hausse", "message": "Poids en hausse par rapport à la pesée précédente", "pieces": h})
+    c.executemany("INSERT OR REPLACE INTO pesee (piece_id, horodatage, poids_g, source) VALUES (?,?,?,?)",
+                  [(pid, ts, g, source) for pid, g, ts in pesees])
+
+
+class EtapeIn(BaseModel):
+    type: str
+    date: Date
+    bois: str | None = None
+    duree_h: float | None = Field(default=None, gt=0, le=500)
+    notes: str | None = None
+    pesees: dict[int, float] = {}        # piece_id -> g
+    force: bool = False
+
+
+@router.post("/lots/{lid}/etapes")
+def passer_etape(lid: int, body: EtapeIn) -> dict:
+    with db.connect() as c:
+        lot = _lot(c, lid)
+        if body.type not in lot["etapes_suivantes"]:
+            raise HTTPException(422, f"Étape « {body.type} » impossible depuis l'étape en cours")
+        cur = lot["phase_courante"]
+        if body.date.isoformat() < cur["debut"][:10]:
+            raise HTTPException(422, "Date antérieure au début de l'étape en cours")
+        ids = {p["id"] for p in lot["pieces"]}
+        if set(body.pesees) - ids:
+            raise HTTPException(422, "Pièce hors du lot")
+        ts = _ts(body.date)
+        _enregistrer(c, [(pid, g, ts) for pid, g in body.pesees.items()], SOURCE_ETAPE.get(body.type, "manuel"), body.force)
+        c.execute("UPDATE phase SET fin=? WHERE id=?", (body.date.isoformat(), cur["id"]))
+        if body.type == "termine":
+            c.execute("UPDATE lot SET statut='termine', termine_le=? WHERE id=?", (body.date.isoformat(), lid))
+        else:
+            c.execute("INSERT INTO phase (lot_id, type, debut, bois, duree_h, notes) VALUES (?,?,?,?,?,?)",
+                      (lid, body.type, body.date.isoformat(), body.bois if body.type == "fumage" else None,
+                       body.duree_h if body.type == "fumage" else None, body.notes))
+        return _lot(c, lid)
+
+
+# ---------- pesées (tour de cave) ----------
+
+class PeseeIn(BaseModel):
+    piece_id: int
+    poids_g: float
+
+
+class PeseesIn(BaseModel):
+    pesees: list[PeseeIn] = Field(min_length=1, max_length=200)
+    date: Date | None = None
+    force: bool = False
+
+
+@router.post("/pesees")
+def ajouter_pesees(body: PeseesIn) -> dict:
+    ts = _ts(body.date or date.today())
+    with db.connect() as c:
+        _enregistrer(c, [(p.piece_id, p.poids_g, ts) for p in body.pesees], "manuel", body.force)
+    return {"enregistrees": len(body.pesees), "horodatage": ts}
+
+
+# ---------- export PDF ----------
+
+@router.get("/lots/{lid}/pdf")
+def lot_pdf(lid: int) -> Response:
+    with db.connect() as c:
+        lot = _lot(c, lid)
+    return Response(pdf.fiche_lot(lot), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="lot-{lot["code"]}.pdf"'})

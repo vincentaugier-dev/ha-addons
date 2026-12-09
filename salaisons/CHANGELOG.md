@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- Étapes de lot : salage sous vide → préparation/embossage → étuvage → fumage → sèche → homogénéisation → terminé (étapes facultatives sautables).
+- Fumage : mélange de bois et durée.
+- Pesée pré-sèche au passage en sèche : perte totale (vs poids avant salage) et perte en sèche affichées.
+- Tour de cave : saisie groupée des pesées manuelles de toutes les pièces en cours.
+- Contrôle « poids en hausse » : alerte si une pesée dépasse la précédente (ou le poids de départ +5 % pour une première pesée), confirmation requise.
+- Fiche PDF de lot (pièces, étapes, quantités, historique des pesées).
+- Recettes : durée minimale de salage en jours.
+- Migration du schéma v2 → v3.
+
 ## 0.2.0
 
 - Catalogue d'ingrédients (catégorie, dose max avec alerte, actif/inactif).

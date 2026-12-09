@@ -29,7 +29,10 @@ async function api(path, opts = {}) {
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const d = data.detail;
-    throw new Error(Array.isArray(d) ? d.map(e => `${e.loc.slice(-1)[0]} : ${e.msg}`).join(" · ") : d || r.statusText);
+    const err = new Error(Array.isArray(d) ? d.map(e => `${e.loc.slice(-1)[0]} : ${e.msg}`).join(" · ")
+      : typeof d === "object" && d ? d.message : d || r.statusText);
+    err.detail = d;
+    throw err;
   }
   return data;
 }
@@ -49,9 +52,23 @@ const daysUntil = iso => Math.round((new Date(iso + "T00:00:00") - new Date(toda
 const num = v => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
 
 const PHASES = {
-  salage_sous_vide: "Salage sous vide", preparation: "Préparation", embossage: "Embossage",
-  etuvage: "Étuvage", seche: "Sèche", homogeneisation: "Sous vide — homogénéisation",
+  salage_sous_vide: "Salage sous vide", preparation: "Préparation / embossage", embossage: "Embossage",
+  etuvage: "Étuvage", fumage: "Fumage", seche: "Sèche", homogeneisation: "Sous vide — homogénéisation", termine: "Terminé",
 };
+const fmtP = p => p == null ? "—" : `${fmtN(p)} %`;
+
+/* Appel qui peut être refusé pour « poids en hausse » : on montre les pièces concernées et on renvoie avec force. */
+async function avecControleHausse(call) {
+  try { return await call(false); }
+  catch (e) {
+    if (e.detail && e.detail.code === "hausse") {
+      const l = e.detail.pieces.map(p => `${p.lot} #${p.numero} : ${fmtG(p.precedent_g)} → ${fmtG(p.nouveau_g)}`).join("\n");
+      if (confirm(`Poids en hausse par rapport à la pesée précédente :\n\n${l}\n\nErreur de saisie ou capteur qui dérive ? Confirmer quand même ?`)) return await call(true);
+      return null;
+    }
+    throw e;
+  }
+}
 const CATS = { sel: "Sel", sucre: "Sucre", epice: "Épice", aromate: "Aromate", ferment: "Ferment", autre: "Autre" };
 
 // ---------- vues ----------
@@ -78,42 +95,132 @@ function lotCard(l) {
     h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code)),
     h("div", { class: "t" }, `${l.recette_nom}`),
     h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)} · v${l.recette_version}`),
-    h("div", { class: "row" }, h("span", {}, ph ? PHASES[ph.type] || ph.type : "Terminé"), fin));
+    h("div", { class: "row" }, h("span", {}, ph ? PHASES[ph.type] || ph.type : "Terminé"), fin, perteMoy(l) != null ? h("span", { class: "pill" }, `−${fmtN(perteMoy(l))} %`) : null));
+}
+
+function perteMoy(l) {
+  const ps = l.pieces.filter(p => p.perte_pct != null);
+  return ps.length ? ps.reduce((a, p) => a + p.perte_pct, 0) / ps.length : null;
 }
 
 async function viewLot(id) {
   const l = await api(`lots/${id}`);
   const ph = l.phase_courante;
+  const enSalage = ph && ph.type === "salage_sous_vide";
+  const cols = [["#", 0], ["Départ", 1], ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
   return [
     h("div", { class: "head" },
       h("div", {},
-        h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`)),
+        h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`),
+          l.statut === "termine" ? h("span", { class: "pill acc" }, `Terminé le ${fmtD(l.termine_le)}`) : null),
         h("h1", {}, l.recette_nom),
         h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `Recette v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} %`)),
-      h("a", { class: "btn", href: "#/" }, "Retour")),
+      h("div", { class: "row" },
+        h("a", { class: "btn", href: `api/lots/${l.id}/pdf`, download: `lot-${l.code}.pdf` }, "Fiche PDF"),
+        h("a", { class: "btn", href: "#/" }, "Retour"))),
     h("div", { class: "split" },
       h("div", { class: "main" },
-        h("section", { class: "panel" },
+        h("section", { class: "panel", style: "overflow-x:auto" },
           h("h2", {}, "Pièces"),
           h("table", {},
-            h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", { class: "num" }, "Poids départ"),
-              l.jours_salage_par_kg ? [h("th", { class: "num" }, "Salage"), h("th", { class: "num" }, "Sortie")] : null,
-              h("th", { class: "num" }, `Cible −${fmtN(l.objectif_perte_pct)} %`))),
+            h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c[1] ? "num" : null }, c[0])))),
             h("tbody", {}, l.pieces.map(p => h("tr", {},
               h("td", {}, p.numero), h("td", { class: "num" }, fmtG(p.poids_depart_g)),
-              l.jours_salage_par_kg ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(l.cree_le.slice(0, 10), p.jours_salage)))] : null,
-              h("td", { class: "num" }, fmtG(p.poids_depart_g * (1 - l.objectif_perte_pct / 100)))))))),
+              enSalage ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(l.cree_le.slice(0, 10), p.jours_salage)))] : null,
+              h("td", { class: "num" }, p.poids_pre_seche_g ? fmtG(p.poids_pre_seche_g) : "—"),
+              h("td", { class: "num" }, p.dernier_poids_g ? [fmtG(p.dernier_poids_g), h("div", { class: "sub" }, fmtD(p.derniere_pesee.slice(0, 10)))] : "—"),
+              h("td", { class: "num" }, h("strong", {}, fmtP(p.perte_pct))),
+              h("td", { class: "num" }, fmtP(p.perte_seche_pct)),
+              h("td", { class: "num" }, fmtG(p.cible_g))))))),
+        l.etapes_suivantes.length ? etapeForm(l) : null,
         h("section", { class: "panel" },
           h("h2", {}, "Étapes"),
           l.phases.map(p => h("div", { class: "row" },
             h("strong", {}, PHASES[p.type] || p.type),
-            h("span", { class: "sub" }, `${fmtD(p.debut)} → ${p.fin ? fmtD(p.fin) : p.fin_prevue ? `prévu ${fmtD(p.fin_prevue)}` : "en cours"}`)))),
+            h("span", { class: "sub" }, `${fmtD(p.debut)} → ${p.fin ? fmtD(p.fin) : p.fin_prevue ? `prévu ${fmtD(p.fin_prevue)}` : "en cours"}`),
+            p.bois ? h("span", { class: "pill" }, p.bois) : null,
+            p.duree_h ? h("span", { class: "pill" }, `${fmtN(p.duree_h)} h`) : null,
+            p.notes ? h("span", { class: "sub" }, p.notes) : null))),
         l.notes ? h("section", { class: "panel" }, h("h2", {}, "Notes"), h("div", { style: "white-space:pre-line" }, l.notes)) : null),
       h("aside", { class: "side" },
         h("section", { class: "panel" },
           h("div", { class: "sub" }, "Poids total de départ"), h("div", { class: "big" }, fmtG(l.poids_total_g)),
-          ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${PHASES[ph.type].toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
+          perteMoy(l) != null ? [h("div", { class: "sub" }, "Perte moyenne"), h("div", { class: "big" }, fmtP(perteMoy(l)))] : null,
+          ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${(PHASES[ph.type] || ph.type).toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
         quantitesPanel(l.quantites, l.poids_total_g))),
+  ];
+}
+
+function etapeForm(l) {
+  const st = { type: l.etapes_suivantes[0], date: today() };
+  const extra = h("div", { style: "display:flex;flex-direction:column;gap:14px" });
+  const titre = { seche: "Pesée pré-sèche (référence de la perte en sèche)", termine: "Pesée finale" };
+
+  function draw() {
+    const kids = [];
+    if (st.type === "fumage") kids.push(h("div", { class: "fields" },
+      h("label", {}, "Bois", h("input", { name: "bois", placeholder: "ex. hêtre + genévrier" })),
+      h("label", {}, "Durée (h)", h("input", { name: "duree", inputmode: "decimal", placeholder: "ex. 12" }))));
+    if (titre[st.type]) kids.push(h("div", {}, h("h2", {}, titre[st.type]),
+      h("div", { class: "fields" }, l.pieces.map(p => h("label", {}, `Pièce #${p.numero}${p.dernier_poids_g ? ` · dernier ${fmtG(p.dernier_poids_g)}` : ` · départ ${fmtG(p.poids_depart_g)}`}`,
+        h("input", { name: `p${p.id}`, inputmode: "decimal", placeholder: "g" }))))));
+    kids.push(h("label", {}, "Notes d'étape", h("input", { name: "enotes", placeholder: "facultatif" })));
+    extra.replaceChildren(...kids);
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    const f = e.target, pesees = {};
+    for (const p of l.pieces) { const g = f[`p${p.id}`] ? num(f[`p${p.id}`].value) : null; if (g) pesees[p.id] = g; }
+    const body = { type: st.type, date: st.date, pesees, notes: f.enotes.value || null,
+      bois: f.bois ? f.bois.value || null : null, duree_h: f.duree ? num(f.duree.value) : null };
+    if (st.type === "termine" && !confirm("Clore ce lot ?")) return;
+    try {
+      const r = await avecControleHausse(force => api(`lots/${l.id}/etapes`, { method: "POST", body: { ...body, force } }));
+      if (r) { toast(st.type === "termine" ? "Lot terminé" : `Étape : ${PHASES[st.type]}`); route(); }
+    } catch (err) { toast(err.message, true); }
+  }
+
+  draw();
+  return h("form", { class: "panel", onsubmit: submit },
+    h("h2", {}, "Passer à l'étape suivante"),
+    h("div", { class: "fields" },
+      h("label", {}, "Étape", h("select", { onchange: e => { st.type = e.target.value; draw(); } },
+        l.etapes_suivantes.map(t => h("option", { value: t }, t === "termine" ? "Terminer le lot" : PHASES[t])))),
+      h("label", {}, "Date", h("input", { type: "date", value: st.date, onchange: e => (st.date = e.target.value) }))),
+    extra,
+    h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Valider l'étape")));
+}
+
+async function viewCave() {
+  const lots = (await api("lots")).filter(l => l.statut !== "termine");
+  const st = { date: today() };
+  async function submit(e) {
+    e.preventDefault();
+    const pesees = [];
+    for (const l of lots) for (const p of l.pieces) { const g = num(e.target[`p${p.id}`].value); if (g) pesees.push({ piece_id: p.id, poids_g: g }); }
+    if (!pesees.length) return toast("Aucun poids saisi", true);
+    try {
+      const r = await avecControleHausse(force => api("pesees", { method: "POST", body: { pesees, date: st.date, force } }));
+      if (r) { toast(`${r.enregistrees} pesée${r.enregistrees > 1 ? "s" : ""} enregistrée${r.enregistrees > 1 ? "s" : ""}`); route(); }
+    } catch (err) { toast(err.message, true); }
+  }
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Tour de cave"),
+      h("div", { class: "sub" }, "Pesées manuelles de toutes les pièces en cours. Laisse vide ce que tu ne pèses pas."))),
+    lots.length ? h("form", { class: "panel", onsubmit: submit },
+      h("div", { class: "fields" }, h("label", {}, "Date des pesées", h("input", { type: "date", value: st.date, onchange: e => (st.date = e.target.value) }))),
+      lots.map(l => h("div", { style: "overflow-x:auto" },
+        h("h2", {}, `${l.type_libelle} · ${l.recette_nom} `, h("span", { class: "sub" }, `${l.code} · ${PHASES[l.phase_courante?.type] || ""}`)),
+        h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", { class: "num" }, "Départ"), h("th", { class: "num" }, "Dernier poids"), h("th", { class: "num" }, "Perte"), h("th", { class: "num" }, "Cible"), h("th", { class: "num" }, "Nouveau poids (g)"))),
+          h("tbody", {}, l.pieces.map(p => h("tr", {},
+            h("td", {}, p.numero), h("td", { class: "num" }, fmtG(p.poids_depart_g)),
+            h("td", { class: "num" }, p.dernier_poids_g ? `${fmtG(p.dernier_poids_g)} · ${fmtD(p.derniere_pesee.slice(0, 10))}` : "—"),
+            h("td", { class: "num" }, fmtP(p.perte_pct)), h("td", { class: "num" }, fmtG(p.cible_g)),
+            h("td", { class: "num" }, h("input", { name: `p${p.id}`, inputmode: "decimal", style: "width:120px;margin-left:auto", "aria-label": `Poids ${l.code} pièce ${p.numero}` })))))))),
+      h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer les pesées")))
+      : h("div", { class: "empty" }, "Aucun lot en cours."),
   ];
 }
 
@@ -150,8 +257,8 @@ async function viewLotNew() {
     const qs = r.ingredients.map(l => ({ nom: l.nom, g_par_kg: l.g_par_kg, quantite_g: Math.round(l.g_par_kg * total / 100) / 10 }));
     let salage = null;
     if (r.jours_salage_par_kg && poids.length) {
-      const j = Math.max(...poids.map(p => Math.max(1, Math.ceil(p / 1000 * r.jours_salage_par_kg))));
-      salage = [h("div", { class: "sub" }, `Salage sous vide · ${fmtN(r.jours_salage_par_kg)} j/kg`), h("div", { class: "big" }, `${j} j → ${fmtD(addDays(st.debut, j))}`)];
+      const j = Math.max(...poids.map(p => Math.max(r.salage_min_jours || 1, Math.ceil(p / 1000 * r.jours_salage_par_kg))));
+      salage = [h("div", { class: "sub" }, `Salage sous vide · ${fmtN(r.jours_salage_par_kg)} j/kg${r.salage_min_jours ? ` · min ${r.salage_min_jours} j` : ""}`), h("div", { class: "big" }, `${j} j → ${fmtD(addDays(st.debut, j))}`)];
     }
     side.replaceChildren(...[
       h("section", { class: "panel" },
@@ -199,7 +306,7 @@ async function viewRecettes() {
         r.alertes.length ? h("span", { class: "pill warn" }, "dose max dépassée") : null),
       h("div", { class: "t" }, r.nom),
       h("div", { class: "sub" }, [`objectif −${fmtN(r.objectif_perte_pct)} %`,
-        r.jours_salage_par_kg ? `salage ${fmtN(r.jours_salage_par_kg)} j/kg` : null,
+        r.jours_salage_par_kg ? `salage ${fmtN(r.jours_salage_par_kg)} j/kg${r.salage_min_jours ? ` (min ${r.salage_min_jours} j)` : ""}` : null,
         r.seche_temp_c != null ? `${fmtN(r.seche_temp_c)} °C` : null, r.seche_hr_pct != null ? `${fmtN(r.seche_hr_pct, 0)} % HR` : null].filter(Boolean).join(" · ")),
       h("div", { class: "sub" }, r.ingredients.map(i => `${i.nom} ${fmtN(i.g_par_kg)}`).join(" · ") || "—"))))
       : h("div", { class: "empty" }, "Aucune recette."),
@@ -216,8 +323,11 @@ async function viewRecetteForm(id) {
   };
   const box = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
   const alertBox = h("div");
-  const salageField = h("label", {}, "Salage sous vide (jours/kg)",
-    h("input", { name: "jours", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_kg ?? "", placeholder: "ex. 4" }));
+  const salageField = h("div", { class: "fields", style: "grid-column:1/-1" },
+    h("label", {}, "Salage sous vide (jours/kg)",
+      h("input", { name: "jours", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_kg ?? "", placeholder: "ex. 4" })),
+    h("label", {}, "Durée minimale de salage (jours)",
+      h("input", { name: "minj", type: "text", inputmode: "numeric", value: rec?.salage_min_jours ?? "", placeholder: "facultatif" })));
 
   function checkAlerts() {
     const msgs = st.lignes.map(l => { const i = byId[l.ingredient_id], g = num(l.g_par_kg);
@@ -245,6 +355,7 @@ async function viewRecetteForm(id) {
     const body = {
       produit_type_id: +f.type.value, nom: f.nom.value, objectif_perte_pct: num(f.objectif.value),
       jours_salage_par_kg: st.salage ? num(f.jours.value) : null,
+      salage_min_jours: st.salage && num(f.minj.value) ? Math.round(num(f.minj.value)) : null,
       seche_temp_c: num(f.temp.value), seche_hr_pct: num(f.hr.value), notes: f.notes.value || null,
       ingredients: lignes.map(l => ({ ingredient_id: +l.ingredient_id, g_par_kg: num(l.g_par_kg) })),
     };
@@ -328,6 +439,7 @@ const ROUTES = [
   [/^#\/recettes\/nouveau$/, () => viewRecetteForm(null), "recettes"],
   [/^#\/recettes\/(\d+)$/, viewRecetteForm, "recettes"],
   [/^#\/ingredients$/, viewIngredients, "ingredients"],
+  [/^#\/cave$/, viewCave, "cave"],
 ];
 
 async function route() {

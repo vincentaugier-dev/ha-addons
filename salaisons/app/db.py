@@ -105,6 +105,15 @@ MIGRATIONS: list[str] = [
     ALTER TABLE recette ADD COLUMN archivee INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE lot ADD COLUMN notes TEXT;
     """,
+    # 3 — détails d'étape (fumage), durée minimale de salage, date de fin de lot
+    """
+    ALTER TABLE phase ADD COLUMN bois TEXT;
+    ALTER TABLE phase ADD COLUMN duree_h REAL;
+    ALTER TABLE phase ADD COLUMN notes TEXT;
+    ALTER TABLE recette ADD COLUMN salage_min_jours INTEGER;
+    ALTER TABLE lot ADD COLUMN termine_le TEXT;
+    CREATE INDEX IF NOT EXISTS pesee_piece_date ON pesee (piece_id, horodatage);
+    """,
 ]
 
 
