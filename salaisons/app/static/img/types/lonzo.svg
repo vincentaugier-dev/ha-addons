@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Lonzo">
+  <rect width="800" height="500" fill="#2A211B"/>
+  <rect y="385" width="800" height="115" fill="#3A2E25"/>
+  <path d="M0 385H800" stroke="#4A3B30" stroke-width="2"/>
+  <path d="M132 214 C 108 170 98 120 100 40" stroke="#E9E2D6" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- longe -->
+  <path d="M110 260C110 215 150 185 220 182L600 175C665 174 700 205 700 250C700 295 665 322 600 322L220 326C150 328 110 300 110 260Z" fill="#9A4134"/>
+  <path d="M110 260C112 300 150 328 220 326L600 322C665 322 700 295 700 250L700 268C696 305 660 338 600 338L220 342C150 344 112 312 110 260Z" fill="#6E3029"/>
+  <!-- bardière -->
+  <path d="M140 222C160 196 190 186 230 184L600 177C650 176 682 196 694 226C660 214 630 212 600 213L230 220C195 221 165 224 140 222Z" fill="#EADCC8"/>
+  <g fill="#2A211B" opacity=".75">
+    <circle cx="220" cy="260" r="3"/><circle cx="260" cy="280" r="2.5"/><circle cx="300" cy="255" r="3"/><circle cx="350" cy="290" r="2.5"/><circle cx="400" cy="262" r="3"/>
+    <circle cx="450" cy="285" r="2.5"/><circle cx="500" cy="258" r="3"/><circle cx="550" cy="282" r="2.5"/><circle cx="600" cy="262" r="3"/><circle cx="640" cy="285" r="2.5"/>
+    <circle cx="180" cy="285" r="2.5"/><circle cx="330" cy="240" r="2"/><circle cx="470" cy="240" r="2"/><circle cx="620" cy="240" r="2"/>
+  </g>
+  <!-- tranches -->
+  <g transform="translate(330 430)">
+    <ellipse rx="70" ry="28" fill="#6E3029"/><ellipse cy="-4" rx="66" ry="24" fill="#B23F3A"/>
+    <path d="M-62 -14C-30 -26 30 -26 62 -14" stroke="#F1E4D3" stroke-width="8" fill="none" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(480 440)">
+    <ellipse rx="70" ry="28" fill="#6E3029"/><ellipse cy="-4" rx="66" ry="24" fill="#B23F3A"/>
+    <path d="M-62 -14C-30 -26 30 -26 62 -14" stroke="#F1E4D3" stroke-width="8" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>

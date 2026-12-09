@@ -26,7 +26,9 @@ The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar an
 - **Pre-drying weighing** when moving to drying: the app shows both **total loss** (from the weight before salting) and **loss during drying**.
 - **Cellar round** (*Tour de cave*): one screen to record the weighings of every piece in progress.
 - **"Weight increase" check**: a weighing heavier than the previous one must be confirmed (typing error or drifting sensor).
-- **PDF sheet** per batch: pieces, stages, quantities, weighing history.
+- **PDF sheet** per batch: pieces, stages, quantities, weighing history, photo.
+- **Photos**: a built-in illustration per product, replaceable by your own default photo; a photo for each batch, taken straight from the phone. Metadata (including GPS location) is stripped on save.
+- **Custom products** (ventrèche, bresaola…) with their batch code letter.
 - Clean interface on desktop and phone; data in a local SQLite database included in Home Assistant backups.
 
 | Batch | Cellar round |
@@ -36,6 +38,10 @@ The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar an
 | New batch | Recipe |
 |---|---|
 | ![New batch](docs/img/nouveau-lot.png) | ![Recipe](docs/img/recette.png) |
+
+| Products | Ingredients |
+|---|---|
+| ![Products](docs/img/produits.png) | ![Ingredients](docs/img/ingredients.png) |
 
 | On a phone | PDF sheet |
 |---|---|
@@ -63,7 +69,6 @@ Settings → Apps → Install app → ⋮ → **Check for updates**, then **Upda
 
 ## Roadmap
 
-- Default photo per product type and photo per batch.
 - **Load cells** (ESP32 + ESPHome): automatic weighing of reference pieces, estimated weight for the rest of the batch.
 - Weight-loss curve with projection and estimated end date.
 - Home Assistant entities per batch (loss, end date) for automations; loss-rate alerts (case-hardening risk).

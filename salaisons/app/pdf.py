@@ -3,6 +3,8 @@ from datetime import date
 
 from fpdf import FPDF
 
+from . import photos
+
 PHASES = {
     "salage_sous_vide": "Salage sous vide", "preparation": "Préparation / embossage", "etuvage": "Étuvage",
     "fumage": "Fumage", "seche": "Sèche", "homogeneisation": "Sous vide - homogénéisation",
@@ -73,19 +75,27 @@ def fiche_lot(lot: dict) -> bytes:
                 doc.cell(wd, 6, _t(v), align=al)
             doc.ln()
 
-    # En-tête
+    # En-tête (photo du lot ou du type à droite, si une vraie photo existe)
+    tw = 0
+    pid = lot.get("photo") or lot.get("photo_type")
+    f = photos.file(f"{pid}_m.jpg") if pid else None
+    if f:
+        doc.image(str(f), x=doc.l_margin + w - 52, y=doc.t_margin, w=52, h=34, keep_aspect_ratio=True)
+        tw = w - 58
     doc.set_font("Helvetica", size=10)
     doc.set_text_color(*ACCENT)
-    doc.cell(0, 6, _t(f"{lot['type_libelle']} - lot {lot['code']}"), new_x="LMARGIN", new_y="NEXT")
+    doc.cell(tw, 6, _t(f"{lot['type_libelle']} - lot {lot['code']}"), new_x="LMARGIN", new_y="NEXT")
     doc.set_font("Helvetica", "B", 22)
     doc.set_text_color(0)
-    doc.cell(0, 11, _t(lot["recette_nom"]), new_x="LMARGIN", new_y="NEXT")
+    doc.cell(tw, 11, _t(lot["recette_nom"]), new_x="LMARGIN", new_y="NEXT")
     doc.set_font("Helvetica", size=10)
     doc.set_text_color(*GRIS)
     statut = f"terminé le {_d(lot['termine_le'])}" if lot["statut"] == "termine" else \
         f"en cours : {PHASES.get(lot['phase_courante']['type'], lot['phase_courante']['type'])}" if lot["phase_courante"] else ""
-    doc.cell(0, 6, _t(f"Recette v{lot['recette_version']} - début le {_d(lot['cree_le'])} - objectif -{lot['objectif_perte_pct']:g} % - {statut}"),
-             new_x="LMARGIN", new_y="NEXT")
+    doc.multi_cell(tw, 5, _t(f"Recette v{lot['recette_version']} - début le {_d(lot['cree_le'])} - objectif -{lot['objectif_perte_pct']:g} % - {statut}"),
+                   new_x="LMARGIN", new_y="NEXT")
+    if f:
+        doc.set_y(max(doc.get_y(), doc.t_margin + 36))
 
     # Pièces
     h2(f"Pièces - {len(lot['pieces'])} - {_g(lot['poids_total_g'])} au départ")

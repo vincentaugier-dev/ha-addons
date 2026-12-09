@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Saucisson">
+  <rect width="800" height="500" fill="#2A211B"/>
+  <rect y="380" width="800" height="120" fill="#3A2E25"/>
+  <path d="M0 380H800" stroke="#4A3B30" stroke-width="2"/>
+  <!-- ficelle -->
+  <path d="M626 168 C 650 120 690 80 700 40" stroke="#E9E2D6" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- saucisson -->
+  <g transform="rotate(-8 400 250)">
+    <rect x="150" y="190" width="500" height="120" rx="60" fill="#9C4F3A"/>
+    <rect x="150" y="262" width="500" height="48" rx="24" fill="#7E3E2E"/>
+    <rect x="160" y="196" width="480" height="40" rx="20" fill="#B86A52" opacity=".55"/>
+    <!-- fleur -->
+    <g fill="#EDE6DA" opacity=".35">
+      <circle cx="220" cy="225" r="18"/><circle cx="300" cy="215" r="12"/><circle cx="380" cy="232" r="20"/>
+      <circle cx="470" cy="214" r="14"/><circle cx="560" cy="230" r="17"/><circle cx="260" cy="275" r="10"/>
+      <circle cx="430" cy="282" r="12"/><circle cx="600" cy="270" r="9"/>
+    </g>
+    <!-- liens -->
+    <g stroke="#E9E2D6" stroke-width="4" stroke-linecap="round">
+      <path d="M180 210V290"/><path d="M620 200V300"/>
+      <path d="M260 196C258 230 262 280 258 304"/><path d="M340 192C338 240 342 280 338 308"/>
+      <path d="M420 192C418 240 422 280 418 308"/><path d="M500 192C498 240 502 280 498 308"/>
+    </g>
+  </g>
+  <!-- tranches -->
+  <g transform="translate(240 410)">
+    <ellipse cx="0" cy="0" rx="62" ry="34" fill="#7E3E2E"/>
+    <ellipse cx="0" cy="-4" rx="58" ry="30" fill="#B5473F"/>
+    <g fill="#F1E4D3"><circle cx="-30" cy="-10" r="5"/><circle cx="-8" cy="6" r="4"/><circle cx="18" cy="-14" r="6"/><circle cx="34" cy="4" r="4"/><circle cx="-38" cy="8" r="3"/><circle cx="6" cy="-20" r="3"/><circle cx="-18" cy="-22" r="4"/><circle cx="24" cy="14" r="3"/></g>
+  </g>
+  <g transform="translate(380 430)">
+    <ellipse cx="0" cy="0" rx="62" ry="34" fill="#7E3E2E"/>
+    <ellipse cx="0" cy="-4" rx="58" ry="30" fill="#B5473F"/>
+    <g fill="#F1E4D3"><circle cx="-26" cy="-6" r="6"/><circle cx="2" cy="8" r="4"/><circle cx="22" cy="-12" r="5"/><circle cx="38" cy="6" r="3"/><circle cx="-40" cy="10" r="4"/><circle cx="-4" cy="-20" r="4"/><circle cx="16" cy="16" r="3"/></g>
+  </g>
+</svg>

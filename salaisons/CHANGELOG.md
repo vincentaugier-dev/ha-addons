@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Photos : illustration fournie pour chaque produit, photo par défaut personnalisable par produit, photo propre à un lot (prise directement avec le téléphone).
+- Photos réduites dans le navigateur, réencodées en JPEG côté serveur, métadonnées (EXIF, position GPS) supprimées.
+- Écran « Produits » : photo par défaut, renommage, code de lot ; ajout de produits (ventrèche, bresaola…).
+- Photo sur les cartes de lot, en tête de la fiche et dans la fiche PDF.
+- Migration du schéma v3 → v4.
+
 ## 0.3.1
 
 - Licence AGPL-3.0-or-later, lien vers le code source dans l'en-tête.

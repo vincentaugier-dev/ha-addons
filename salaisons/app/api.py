@@ -4,28 +4,131 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from datetime import date as Date
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+import re
+import unicodedata
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import db, pdf
+from . import db, pdf, photos
 
 router = APIRouter(prefix="/api")
 
 CATEGORIES = ("sel", "sucre", "epice", "aromate", "ferment", "autre")
-PREFIXES = {"saucisson": "S", "coppa": "C", "lonzo": "L", "magret": "M"}
+ILLUSTRATIONS = {"saucisson", "coppa", "lonzo", "magret"}
 
 
 def rows(cur) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
-# ---------- types de produit ----------
+# ---------- types de produit et photos ----------
+
+def illustration(code: str) -> str:
+    return f"static/img/types/{code if code in ILLUSTRATIONS else 'generique'}.svg"
+
+
+def image(type_code: str, photo_type: str | None, photo_lot: str | None = None) -> dict:
+    """Image à afficher : photo du lot, sinon photo par défaut du type, sinon illustration."""
+    pid = photo_lot or photo_type
+    if pid:
+        return {**photos.urls(pid), "source": "lot" if photo_lot else "type"}
+    ill = illustration(type_code)
+    return {"full": ill, "thumb": ill, "source": "illustration"}
+
+
+def _type(c, tid: int) -> dict:
+    r = c.execute("""SELECT t.*, (SELECT COUNT(*) FROM recette r WHERE r.produit_type_id = t.id) AS nb_recettes
+                     FROM produit_type t WHERE t.id=?""", (tid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Type inconnu")
+    out = dict(r)
+    out["image"] = image(out["code"], out["photo_defaut"])
+    out["illustration"] = illustration(out["code"])
+    return out
+
 
 @router.get("/types")
 def list_types() -> list[dict]:
     with db.connect() as c:
-        return rows(c.execute("SELECT * FROM produit_type ORDER BY id"))
+        return [_type(c, r[0]) for r in c.execute("SELECT id FROM produit_type ORDER BY id")]
+
+
+class TypeIn(BaseModel):
+    libelle: str = Field(min_length=1, max_length=40)
+    prefixe: str = Field(pattern=r"^[A-Za-z]{1,3}$")
+
+
+def _slug(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_") or "produit"
+
+
+def _check_prefixe(c, prefixe: str, tid: int | None) -> str:
+    p = prefixe.upper()
+    if c.execute("SELECT 1 FROM produit_type WHERE prefixe=? AND id IS NOT ?", (p, tid)).fetchone():
+        raise HTTPException(409, f"Le préfixe {p} est déjà utilisé")
+    return p
+
+
+@router.post("/types", status_code=201)
+def create_type(body: TypeIn) -> dict:
+    with db.connect() as c:
+        p = _check_prefixe(c, body.prefixe, None)
+        code, base, n = _slug(body.libelle), _slug(body.libelle), 1
+        while c.execute("SELECT 1 FROM produit_type WHERE code=?", (code,)).fetchone():
+            n += 1
+            code = f"{base}_{n}"
+        tid = c.execute("INSERT INTO produit_type (code, libelle, prefixe) VALUES (?,?,?)",
+                        (code, body.libelle.strip(), p)).lastrowid
+        return _type(c, tid)
+
+
+@router.put("/types/{tid}")
+def update_type(tid: int, body: TypeIn) -> dict:
+    with db.connect() as c:
+        _type(c, tid)
+        p = _check_prefixe(c, body.prefixe, tid)
+        c.execute("UPDATE produit_type SET libelle=?, prefixe=? WHERE id=?", (body.libelle.strip(), p, tid))
+        return _type(c, tid)
+
+
+async def _recevoir_photo(request: Request) -> str:
+    try:
+        return photos.save(await request.body())
+    except photos.PhotoError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.put("/types/{tid}/photo")
+async def set_type_photo(tid: int, request: Request) -> dict:
+    with db.connect() as c:
+        old = _type(c, tid)["photo_defaut"]
+    pid = await _recevoir_photo(request)
+    with db.connect() as c:
+        c.execute("UPDATE produit_type SET photo_defaut=? WHERE id=?", (pid, tid))
+        out = _type(c, tid)
+    photos.delete(old)
+    return out
+
+
+@router.delete("/types/{tid}/photo")
+def delete_type_photo(tid: int) -> dict:
+    with db.connect() as c:
+        old = _type(c, tid)["photo_defaut"]
+        c.execute("UPDATE produit_type SET photo_defaut=NULL WHERE id=?", (tid,))
+        out = _type(c, tid)
+    photos.delete(old)
+    return out
+
+
+@router.get("/photos/{name}")
+def get_photo(name: str) -> FileResponse:
+    f = photos.file(name)
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 # ---------- ingrédients ----------
@@ -214,7 +317,8 @@ def quantites(recette: dict, total_g: float) -> list[dict]:
 def _lot(c, lid: int) -> dict:
     r = c.execute("""
         SELECT l.*, r.nom AS recette_nom, r.version AS recette_version, r.objectif_perte_pct,
-               r.jours_salage_par_kg, r.salage_min_jours, t.code AS type_code, t.libelle AS type_libelle
+               r.jours_salage_par_kg, r.salage_min_jours, t.code AS type_code, t.libelle AS type_libelle,
+               t.photo_defaut AS photo_type
         FROM lot l JOIN recette r ON r.id = l.recette_id JOIN produit_type t ON t.id = r.produit_type_id
         WHERE l.id=?""", (lid,)).fetchone()
     if not r:
@@ -230,6 +334,7 @@ def _lot(c, lid: int) -> dict:
             p["jours_salage"] = jours_salage(p["poids_depart_g"], out["jours_salage_par_kg"], out["salage_min_jours"])
     for p in out["pieces"]:
         _piece_stats(c, p, out["objectif_perte_pct"])
+    out["image"] = image(out["type_code"], out["photo_type"], out["photo"])
     out["phase_courante"] = next((p for p in reversed(out["phases"]) if not p["fin"]), None)
     out["etapes_suivantes"] = etapes_suivantes(out["phase_courante"]) if out["statut"] != "termine" else []
     return out
@@ -268,7 +373,8 @@ def create_lot(body: LotIn) -> dict:
         rec = _recette(c, body.recette_id)
         if rec["archivee"]:
             raise HTTPException(409, "Version archivée : utiliser la dernière version de la recette")
-        prefix = f"{PREFIXES.get(rec['type_code'], 'X')}-{body.debut.year}-"
+        pre = c.execute("SELECT prefixe FROM produit_type WHERE id=?", (rec["produit_type_id"],)).fetchone()[0]
+        prefix = f"{pre or 'X'}-{body.debut.year}-"
         n = c.execute("SELECT COUNT(*) FROM lot WHERE code LIKE ?", (prefix + "%",)).fetchone()[0]
         code = f"{prefix}{n + 1:02d}"
         lid = c.execute("INSERT INTO lot (code, recette_id, cree_le, statut, notes) VALUES (?,?,?,?,?)",
@@ -400,3 +506,25 @@ def lot_pdf(lid: int) -> Response:
         lot = _lot(c, lid)
     return Response(pdf.fiche_lot(lot), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="lot-{lot["code"]}.pdf"'})
+
+
+@router.put("/lots/{lid}/photo")
+async def set_lot_photo(lid: int, request: Request) -> dict:
+    with db.connect() as c:
+        old = _lot(c, lid)["photo"]
+    pid = await _recevoir_photo(request)
+    with db.connect() as c:
+        c.execute("UPDATE lot SET photo=? WHERE id=?", (pid, lid))
+        out = _lot(c, lid)
+    photos.delete(old)
+    return out
+
+
+@router.delete("/lots/{lid}/photo")
+def delete_lot_photo(lid: int) -> dict:
+    with db.connect() as c:
+        old = _lot(c, lid)["photo"]
+        c.execute("UPDATE lot SET photo=NULL WHERE id=?", (lid,))
+        out = _lot(c, lid)
+    photos.delete(old)
+    return out

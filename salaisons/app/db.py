@@ -114,6 +114,15 @@ MIGRATIONS: list[str] = [
     ALTER TABLE lot ADD COLUMN termine_le TEXT;
     CREATE INDEX IF NOT EXISTS pesee_piece_date ON pesee (piece_id, horodatage);
     """,
+    # 4 — photos (type et lot), préfixe de code par type pour les types personnalisés
+    """
+    ALTER TABLE produit_type ADD COLUMN prefixe TEXT;
+    UPDATE produit_type SET prefixe = 'S' WHERE code = 'saucisson';
+    UPDATE produit_type SET prefixe = 'C' WHERE code = 'coppa';
+    UPDATE produit_type SET prefixe = 'L' WHERE code = 'lonzo';
+    UPDATE produit_type SET prefixe = 'M' WHERE code = 'magret';
+    ALTER TABLE lot ADD COLUMN photo TEXT;
+    """,
 ]
 
 

@@ -33,7 +33,14 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
    - **sèche** : saisissez la **pesée pré-sèche** de chaque pièce (recommandé) ;
    - **terminer** : saisissez la pesée finale ; le lot passe en *Terminé*.
 5. **Pesées** — *Tour de cave* liste toutes les pièces des lots en cours : saisissez les poids du jour (laissez vide ce que vous ne pesez pas) et enregistrez.
-6. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées.
+6. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées, photo.
+
+### Photos et produits
+
+- Chaque produit a une **illustration** fournie. Dans *Produits*, *Mettre ma photo* la remplace par votre **photo par défaut**, utilisée par tous les lots de ce produit ; *Illustration* revient au dessin.
+- Sur la fiche d'un lot, *Photo du lot* donne au lot sa **propre photo** (sur téléphone, l'appareil photo est proposé) ; *Retirer* revient à la photo du produit.
+- Les photos sont réduites (1600 px) avant l'envoi, réencodées en JPEG et **débarrassées de leurs métadonnées** (EXIF, position GPS). Formats : ceux que votre navigateur sait ouvrir (JPEG, PNG, WebP ; HEIC selon le navigateur).
+- *Produits* permet aussi d'**ajouter un produit** (ventrèche, bresaola…) avec son **code de lot** (1 à 3 lettres, unique) : `V-2026-01`.
 
 ### Calculs
 
@@ -63,9 +70,11 @@ Modifier une recette **non utilisée** la met à jour. Modifier une recette **d�
 
 ### Données et sauvegarde
 
-La base SQLite est dans `/data` de l'app : elle est conservée lors des mises à jour et incluse dans les **sauvegardes Home Assistant** (complètes, ou partielles en cochant l'app). Rien n'est envoyé à l'extérieur.
+La base SQLite et les photos (`/data/photos`) sont dans `/data` de l'app : elles sont conservées lors des mises à jour et incluse dans les **sauvegardes Home Assistant** (complètes, ou partielles en cochant l'app). Rien n'est envoyé à l'extérieur.
 
 ### Dépannage
+
+- **« Format d'image non pris en charge »** : le navigateur ne sait pas lire ce fichier (souvent du HEIC hors Safari). Réglez l'appareil photo en JPEG (« le plus compatible ») ou envoyez une capture.
 
 - **« API injoignable » / page vide** : consultez le journal de l'app (onglet *Journal*), puis redémarrez-la.
 - **La mise à jour n'apparaît pas** : *Apps → Installer une app → ⋮ → Vérifier les mises à jour*, puis rechargez la page (Ctrl+F5).
@@ -75,7 +84,7 @@ La base SQLite est dans `/data` de l'app : elle est conservée lors des mises à
 
 ## English
 
-> The user interface is currently in French. Main labels: *Lots* = batches, *Recettes* = recipes, *Tour de cave* = cellar round, *Ingrédients* = ingredients, *Étape* = stage, *Pesée* = weighing.
+> The user interface is currently in French. Main labels: *Lots* = batches, *Recettes* = recipes, *Tour de cave* = cellar round, *Produits* = products, *Ingrédients* = ingredients, *Étape* = stage, *Pesée* = weighing.
 
 ### Warning — food safety
 
@@ -104,7 +113,14 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
    - **drying**: enter each piece's **pre-drying weight** (recommended);
    - **finish**: enter the final weighing; the batch becomes *Terminé* (done).
 5. **Weighings** — *Tour de cave* lists every piece of the batches in progress: enter today's weights (leave blank what you don't weigh) and save.
-6. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history.
+6. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history, photo.
+
+### Photos and products
+
+- Each product comes with an **illustration**. In *Produits* (products), *Mettre ma photo* replaces it with your **default photo**, used by every batch of that product; *Illustration* switches back to the drawing.
+- On a batch page, *Photo du lot* gives the batch **its own photo** (phones offer the camera); *Retirer* (remove) falls back to the product photo.
+- Photos are downscaled (1600 px) before upload, re-encoded as JPEG and **stripped of metadata** (EXIF, GPS location). Formats: whatever your browser can open (JPEG, PNG, WebP; HEIC depending on the browser).
+- *Produits* also lets you **add a product** (ventrèche, bresaola…) with its **batch code** (1–3 letters, unique): `V-2026-01`.
 
 ### Calculations
 
@@ -134,10 +150,11 @@ Editing an **unused** recipe updates it. Editing a recipe **already used** by a 
 
 ### Data and backup
 
-The SQLite database lives in the app's `/data` folder: it is kept across updates and included in **Home Assistant backups** (full, or partial with the app selected). Nothing is sent outside your system.
+The SQLite database and the photos (`/data/photos`) live in the app's `/data` folder: they are kept across updates and included in **Home Assistant backups** (full, or partial with the app selected). Nothing is sent outside your system.
 
 ### Troubleshooting
 
+- **"Format d'image non pris en charge" (unsupported image format)**: the browser cannot read the file (often HEIC outside Safari). Set the camera to JPEG ("most compatible") or upload a screenshot.
 - **"API injoignable" (API unreachable) / blank page**: check the app log (*Log* tab), then restart the app.
 - **Update not showing**: *Apps → Install app → ⋮ → Check for updates*, then reload the page (Ctrl+F5).
 - **Roll back**: restore the partial backup of the app taken before the update.

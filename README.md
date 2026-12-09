@@ -24,7 +24,9 @@ L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre
 - **Pesée pré-sèche** au passage en sèche : l'app affiche la **perte totale** (depuis le poids avant salage) et la **perte en sèche**.
 - **Tour de cave** : un seul écran pour saisir les pesées de toutes les pièces en cours.
 - **Contrôle « poids en hausse »** : une pesée plus lourde que la précédente demande une confirmation (erreur de saisie ou capteur qui dérive).
-- **Fiche PDF** par lot : pièces, étapes, quantités, historique des pesées.
+- **Fiche PDF** par lot : pièces, étapes, quantités, historique des pesées, photo.
+- **Photos** : une illustration par produit, remplaçable par votre photo par défaut ; une photo propre à chaque lot, prise directement avec le téléphone. Les métadonnées (dont la position GPS) sont supprimées à l'enregistrement.
+- **Produits personnalisés** (ventrèche, bresaola…) avec leur code de lot.
 - Interface claire sur ordinateur comme sur téléphone, données dans une base SQLite locale incluse dans les sauvegardes Home Assistant.
 
 | Fiche d'un lot | Tour de cave |
@@ -34,6 +36,10 @@ L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre
 | Nouveau lot | Recette |
 |---|---|
 | ![Nouveau lot](docs/img/nouveau-lot.png) | ![Recette](docs/img/recette.png) |
+
+| Produits | Ingrédients |
+|---|---|
+| ![Produits](docs/img/produits.png) | ![Ingrédients](docs/img/ingredients.png) |
 
 | Sur téléphone | Fiche PDF |
 |---|---|
@@ -61,7 +67,6 @@ Paramètres → Apps → Installer une app → ⋮ → **Vérifier les mises à 
 
 ## Feuille de route
 
-- Photos par défaut par type de produit et photo par lot.
 - **Cellules de charge** (ESP32 + ESPHome) : pesée automatique des pièces témoins, poids estimé des autres pièces du lot.
 - Courbe de perte avec projection et date de fin estimée.
 - Entités Home Assistant par lot (perte, date de fin) pour les automatisations, alertes de vitesse de perte (risque de croûtage).

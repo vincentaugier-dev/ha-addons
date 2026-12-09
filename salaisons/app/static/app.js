@@ -43,6 +43,37 @@ function toast(msg, err = false) {
   clearTimeout(t._t); t._t = setTimeout(() => (t.className = ""), 3000);
 }
 
+/* Sélection d'une photo, réduction dans le navigateur (1600 px, JPEG) puis envoi brut. */
+function choisirPhoto() {
+  return new Promise(resolve => {
+    const inp = h("input", { type: "file", accept: "image/*", style: "display:none" });
+    inp.addEventListener("change", () => { resolve(inp.files[0] || null); inp.remove(); });
+    document.body.append(inp); inp.click();
+  });
+}
+async function reduirePhoto(file, max = 1600) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch { throw new Error("Format d'image non pris en charge par ce navigateur"); }
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+  return await new Promise(r => cv.toBlob(r, "image/jpeg", 0.88));
+}
+async function envoyerPhoto(path) {
+  const f = await choisirPhoto();
+  if (!f) return null;
+  toast("Envoi de la photo…");
+  const blob = await reduirePhoto(f);
+  const r = await fetch("api/" + path, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: blob });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  toast("Photo enregistrée");
+  return data;
+}
+const img = (src, alt, cls) => h("img", { src, alt: alt || "", class: cls, loading: "lazy", decoding: "async" });
+
 const fmtG = g => g >= 1000 ? `${(g / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg` : `${Math.round(g).toLocaleString("fr-FR")} g`;
 const fmtN = (n, d = 1) => n == null ? "—" : Number(n).toLocaleString("fr-FR", { maximumFractionDigits: d });
 const fmtD = s => s ? new Date(s + (s.length === 10 ? "T00:00:00" : "")).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "—";
@@ -91,7 +122,8 @@ function lotCard(l) {
     const d = daysUntil(ph.fin_prevue);
     fin = h("span", { class: d <= 0 ? "pill acc" : "pill" }, d <= 0 ? "À sortir" : `fin dans ${d} j`);
   }
-  return h("a", { class: "card", href: `#/lots/${l.id}` },
+  return h("a", { class: "card has-img", href: `#/lots/${l.id}` },
+    img(l.image.thumb, "", "card-img"),
     h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code)),
     h("div", { class: "t" }, `${l.recette_nom}`),
     h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)} · v${l.recette_version}`),
@@ -108,7 +140,19 @@ async function viewLot(id) {
   const ph = l.phase_courante;
   const enSalage = ph && ph.type === "salage_sous_vide";
   const cols = [["#", 0], ["Départ", 1], ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
+  async function changerPhoto() {
+    try { if (await envoyerPhoto(`lots/${l.id}/photo`)) route(); } catch (e) { toast(e.message, true); }
+  }
+  async function retirerPhoto() {
+    try { await api(`lots/${l.id}/photo`, { method: "DELETE" }); toast("Photo du lot retirée"); route(); } catch (e) { toast(e.message, true); }
+  }
   return [
+    h("div", { class: "hero" + (l.image.source === "illustration" ? " ill" : "") },
+      img(l.image.full, `Photo — ${l.recette_nom}`),
+      h("div", { class: "hero-actions" },
+        h("button", { type: "button", class: "btn sm glass", onclick: changerPhoto }, l.image.source === "lot" ? "Changer la photo" : "Photo du lot"),
+        l.image.source === "lot" ? h("button", { type: "button", class: "btn sm glass", onclick: retirerPhoto }, "Retirer") : null),
+      l.image.source !== "lot" ? h("span", { class: "hero-note" }, l.image.source === "type" ? `Photo par défaut · ${l.type_libelle}` : "Illustration") : null),
     h("div", { class: "head" },
       h("div", {},
         h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`),
@@ -430,6 +474,53 @@ async function viewIngredients() {
   ];
 }
 
+async function viewProduits() {
+  const types = await api("types");
+  const grid = h("div", { class: "grid" });
+
+  function card(t) {
+    const s = { libelle: t.libelle, prefixe: t.prefixe || "" };
+    async function save() {
+      try { await api(`types/${t.id}`, { method: "PUT", body: s }); toast("Enregistré"); route(); } catch (e) { toast(e.message, true); }
+    }
+    async function photo() {
+      try { if (await envoyerPhoto(`types/${t.id}/photo`)) route(); } catch (e) { toast(e.message, true); }
+    }
+    async function retirer() {
+      try { await api(`types/${t.id}/photo`, { method: "DELETE" }); toast("Illustration rétablie"); route(); } catch (e) { toast(e.message, true); }
+    }
+    return h("div", { class: "card has-img" },
+      img(t.image.thumb, `Photo par défaut — ${t.libelle}`, "card-img"),
+      h("div", { class: "row" }, h("span", { class: "pill" }, t.image.source === "type" ? "Ta photo" : "Illustration"), h("span", { class: "sub" }, `${t.nb_recettes} recette${t.nb_recettes > 1 ? "s" : ""}`)),
+      h("div", { class: "fields", style: "grid-template-columns:1fr 90px" },
+        h("label", {}, "Nom", h("input", { value: s.libelle, oninput: e => (s.libelle = e.target.value) })),
+        h("label", {}, "Code lot", h("input", { value: s.prefixe, maxlength: 3, style: "text-transform:uppercase", oninput: e => (s.prefixe = e.target.value) }))),
+      h("div", { class: "row" },
+        h("button", { type: "button", class: "btn sm pri", onclick: photo }, t.image.source === "type" ? "Changer la photo" : "Mettre ma photo"),
+        t.image.source === "type" ? h("button", { type: "button", class: "btn sm", onclick: retirer }, "Illustration") : null,
+        h("button", { type: "button", class: "btn sm", onclick: save, style: "margin-left:auto" }, "Enregistrer")));
+  }
+
+  const nv = { libelle: "", prefixe: "" };
+  async function add(e) {
+    e.preventDefault();
+    try { await api("types", { method: "POST", body: nv }); toast("Produit ajouté"); route(); } catch (err) { toast(err.message, true); }
+  }
+  grid.append(...types.map(card),
+    h("form", { class: "card", onsubmit: add },
+      h("div", { class: "t" }, "Nouveau produit"),
+      h("div", { class: "sub" }, "Ex. ventrèche (V), bresaola (B)… Le code sert à numéroter les lots : V-2026-01."),
+      h("div", { class: "fields", style: "grid-template-columns:1fr 90px" },
+        h("label", {}, "Nom", h("input", { required: true, oninput: e => (nv.libelle = e.target.value) })),
+        h("label", {}, "Code lot", h("input", { required: true, maxlength: 3, style: "text-transform:uppercase", oninput: e => (nv.prefixe = e.target.value) }))),
+      h("button", { class: "btn sm pri", type: "submit", style: "align-self:flex-start" }, "Ajouter")));
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Produits"),
+      h("div", { class: "sub" }, "Photo par défaut de chaque produit, utilisée pour tous ses lots sauf ceux qui ont leur propre photo. Sans photo, une illustration s'affiche."))),
+    grid,
+  ];
+}
+
 // ---------- routeur ----------
 const ROUTES = [
   [/^#?\/?$/, viewLots, "lots"],
@@ -440,6 +531,7 @@ const ROUTES = [
   [/^#\/recettes\/(\d+)$/, viewRecetteForm, "recettes"],
   [/^#\/ingredients$/, viewIngredients, "ingredients"],
   [/^#\/cave$/, viewCave, "cave"],
+  [/^#\/produits$/, viewProduits, "produits"],
 ];
 
 async function route() {

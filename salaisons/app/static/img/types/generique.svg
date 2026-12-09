@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Produit">
+  <rect width="800" height="500" fill="#2A211B"/>
+  <rect y="385" width="800" height="115" fill="#3A2E25"/>
+  <path d="M0 385H800" stroke="#4A3B30" stroke-width="2"/>
+  <path d="M120 70H680" stroke="#6B5D51" stroke-width="8" stroke-linecap="round"/>
+  <g fill="none" stroke="#B5A99C" stroke-width="5" stroke-linecap="round">
+    <path d="M260 70V120M260 120C240 120 240 145 260 150"/>
+    <path d="M400 70V110M400 110C380 110 380 135 400 140"/>
+    <path d="M540 70V125M540 125C520 125 520 150 540 155"/>
+  </g>
+  <rect x="225" y="150" width="70" height="190" rx="35" fill="#9C4F3A"/>
+  <rect x="350" y="140" width="100" height="160" rx="45" fill="#8C3F35"/>
+  <rect x="505" y="155" width="70" height="210" rx="35" fill="#9A4134"/>
+  <g stroke="#E9E2D6" stroke-width="3" opacity=".8"><path d="M225 190H295M225 240H295M225 290H295M505 200H575M505 260H575M505 320H575"/></g>
+</svg>

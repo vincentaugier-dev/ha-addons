@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Coppa">
+  <defs><clipPath id="b"><rect x="130" y="150" width="470" height="200" rx="90"/></clipPath></defs>
+  <rect width="800" height="500" fill="#2A211B"/>
+  <rect y="390" width="800" height="110" fill="#3A2E25"/>
+  <path d="M0 390H800" stroke="#4A3B30" stroke-width="2"/>
+  <path d="M250 150 C 240 110 220 70 205 30" stroke="#E9E2D6" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- corps -->
+  <rect x="130" y="150" width="470" height="200" rx="90" fill="#8C3F35"/>
+  <rect x="130" y="290" width="470" height="60" rx="30" fill="#6E3029"/>
+  <!-- filet -->
+  <g clip-path="url(#b)" stroke="#E9E2D6" stroke-width="3" opacity=".8">
+    <path d="M100 150L300 350M160 150L360 350M220 150L420 350M280 150L480 350M340 150L540 350M400 150L600 350M460 150L660 350M520 150L720 350"/>
+    <path d="M300 150L100 350M360 150L160 350M420 150L220 350M480 150L280 350M540 150L340 350M600 150L400 350M660 150L460 350M720 150L520 350"/>
+  </g>
+  <!-- face coupée -->
+  <ellipse cx="600" cy="250" rx="70" ry="100" fill="#6E3029"/>
+  <ellipse cx="604" cy="250" rx="62" ry="92" fill="#B23F3A"/>
+  <g fill="none" stroke="#F1E4D3" stroke-linecap="round">
+    <path d="M570 190C590 210 600 240 590 280" stroke-width="8"/>
+    <path d="M620 175C630 205 640 230 625 255C612 275 615 300 630 320" stroke-width="6"/>
+    <path d="M580 300C600 305 615 320 612 335" stroke-width="5"/>
+    <path d="M640 215C650 225 655 240 650 250" stroke-width="4"/>
+  </g>
+  <ellipse cx="604" cy="250" rx="62" ry="92" fill="none" stroke="#F1E4D3" stroke-width="5" opacity=".8"/>
+  <!-- tranche -->
+  <g transform="translate(300 425) rotate(-6)">
+    <ellipse rx="80" ry="30" fill="#6E3029"/><ellipse cy="-4" rx="76" ry="26" fill="#B23F3A"/>
+    <path d="M-50 -8C-20 -14 10 -2 40 -12M-30 8C0 2 20 10 50 2" stroke="#F1E4D3" stroke-width="5" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>
