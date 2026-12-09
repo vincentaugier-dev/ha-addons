@@ -1,0 +1,347 @@
+"use strict";
+/* Salaisons — front sans build. Routage par hash, URL relatives (compatibles Ingress). */
+
+// ---------- utilitaires ----------
+const $view = document.getElementById("view");
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return el;
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch("api/" + path, {
+    headers: { "Content-Type": "application/json" }, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const d = data.detail;
+    throw new Error(Array.isArray(d) ? d.map(e => `${e.loc.slice(-1)[0]} : ${e.msg}`).join(" · ") : d || r.statusText);
+  }
+  return data;
+}
+
+function toast(msg, err = false) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(t._t); t._t = setTimeout(() => (t.className = ""), 3000);
+}
+
+const fmtG = g => g >= 1000 ? `${(g / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg` : `${Math.round(g).toLocaleString("fr-FR")} g`;
+const fmtN = (n, d = 1) => n == null ? "—" : Number(n).toLocaleString("fr-FR", { maximumFractionDigits: d });
+const fmtD = s => s ? new Date(s + (s.length === 10 ? "T00:00:00" : "")).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "—";
+const today = () => new Date().toLocaleDateString("sv-SE");
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+const daysUntil = iso => Math.round((new Date(iso + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000);
+const num = v => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
+
+const PHASES = {
+  salage_sous_vide: "Salage sous vide", preparation: "Préparation", embossage: "Embossage",
+  etuvage: "Étuvage", seche: "Sèche", homogeneisation: "Sous vide — homogénéisation",
+};
+const CATS = { sel: "Sel", sucre: "Sucre", epice: "Épice", aromate: "Aromate", ferment: "Ferment", autre: "Autre" };
+
+// ---------- vues ----------
+
+async function viewLots() {
+  const lots = await api("lots");
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, "Lots"), h("div", { class: "sub" }, `${lots.length} lot${lots.length > 1 ? "s" : ""}`)),
+      h("a", { class: "btn pri", href: "#/lots/nouveau" }, "Nouveau lot")),
+    lots.length ? h("div", { class: "grid" }, lots.map(lotCard))
+      : h("div", { class: "empty" }, "Aucun lot. Crée d'abord une recette, puis un lot."),
+  ];
+}
+
+function lotCard(l) {
+  const ph = l.phase_courante;
+  let fin = null;
+  if (ph && ph.fin_prevue) {
+    const d = daysUntil(ph.fin_prevue);
+    fin = h("span", { class: d <= 0 ? "pill acc" : "pill" }, d <= 0 ? "À sortir" : `fin dans ${d} j`);
+  }
+  return h("a", { class: "card", href: `#/lots/${l.id}` },
+    h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code)),
+    h("div", { class: "t" }, `${l.recette_nom}`),
+    h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)} · v${l.recette_version}`),
+    h("div", { class: "row" }, h("span", {}, ph ? PHASES[ph.type] || ph.type : "Terminé"), fin));
+}
+
+async function viewLot(id) {
+  const l = await api(`lots/${id}`);
+  const ph = l.phase_courante;
+  return [
+    h("div", { class: "head" },
+      h("div", {},
+        h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`)),
+        h("h1", {}, l.recette_nom),
+        h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `Recette v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} %`)),
+      h("a", { class: "btn", href: "#/" }, "Retour")),
+    h("div", { class: "split" },
+      h("div", { class: "main" },
+        h("section", { class: "panel" },
+          h("h2", {}, "Pièces"),
+          h("table", {},
+            h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", { class: "num" }, "Poids départ"),
+              l.jours_salage_par_kg ? [h("th", { class: "num" }, "Salage"), h("th", { class: "num" }, "Sortie")] : null,
+              h("th", { class: "num" }, `Cible −${fmtN(l.objectif_perte_pct)} %`))),
+            h("tbody", {}, l.pieces.map(p => h("tr", {},
+              h("td", {}, p.numero), h("td", { class: "num" }, fmtG(p.poids_depart_g)),
+              l.jours_salage_par_kg ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(l.cree_le.slice(0, 10), p.jours_salage)))] : null,
+              h("td", { class: "num" }, fmtG(p.poids_depart_g * (1 - l.objectif_perte_pct / 100)))))))),
+        h("section", { class: "panel" },
+          h("h2", {}, "Étapes"),
+          l.phases.map(p => h("div", { class: "row" },
+            h("strong", {}, PHASES[p.type] || p.type),
+            h("span", { class: "sub" }, `${fmtD(p.debut)} → ${p.fin ? fmtD(p.fin) : p.fin_prevue ? `prévu ${fmtD(p.fin_prevue)}` : "en cours"}`)))),
+        l.notes ? h("section", { class: "panel" }, h("h2", {}, "Notes"), h("div", { style: "white-space:pre-line" }, l.notes)) : null),
+      h("aside", { class: "side" },
+        h("section", { class: "panel" },
+          h("div", { class: "sub" }, "Poids total de départ"), h("div", { class: "big" }, fmtG(l.poids_total_g)),
+          ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${PHASES[ph.type].toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
+        quantitesPanel(l.quantites, l.poids_total_g))),
+  ];
+}
+
+function quantitesPanel(qs, total) {
+  return h("section", { class: "panel" },
+    h("h2", {}, `Quantités pour ${fmtG(total || 0)}`),
+    qs.length ? h("table", {}, h("tbody", {}, qs.map(q => h("tr", {},
+      h("td", {}, q.nom), h("td", { class: "num muted" }, `${fmtN(q.g_par_kg)} g/kg`), h("td", { class: "num" }, h("strong", {}, `${fmtN(q.quantite_g)} g`))))))
+      : h("div", { class: "sub" }, "Aucun ingrédient dans la recette."));
+}
+
+async function viewLotNew() {
+  const recettes = await api("recettes");
+  if (!recettes.length) return [h("h1", {}, "Nouveau lot"), h("div", { class: "empty" }, "Aucune recette. ", h("a", { href: "#/recettes/nouveau" }, "Créer une recette"))];
+  const st = { recette: recettes[0], debut: today(), pieces: [""] };
+  const piecesBox = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+  const side = h("aside", { class: "side" });
+  const selRec = h("select", { onchange: e => { st.recette = recettes.find(r => r.id == e.target.value); refresh(); } },
+    recettes.map(r => h("option", { value: r.id }, `${r.type_libelle} — ${r.nom} (v${r.version})`)));
+
+  function drawPieces(focusLast) {
+    piecesBox.replaceChildren(...st.pieces.map((v, i) => h("div", { class: "row" },
+      h("span", { class: "muted", style: "width:28px" }, `#${i + 1}`),
+      h("input", { type: "text", inputmode: "decimal", placeholder: "Poids en g", value: v, style: "max-width:180px", "aria-label": `Poids pièce ${i + 1} en grammes`,
+        oninput: e => { st.pieces[i] = e.target.value; refresh(); },
+        onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); st.pieces.push(""); drawPieces(true); } } }),
+      h("span", { class: "muted" }, "g"),
+      st.pieces.length > 1 ? h("button", { type: "button", class: "btn sm icon", "aria-label": `Retirer la pièce ${i + 1}`, onclick: () => { st.pieces.splice(i, 1); drawPieces(); refresh(); } }, "×") : null)));
+    if (focusLast) piecesBox.querySelector("div:last-child input").focus();
+  }
+
+  function refresh() {
+    const r = st.recette, poids = st.pieces.map(num).filter(p => p > 0), total = poids.reduce((a, b) => a + b, 0);
+    const qs = r.ingredients.map(l => ({ nom: l.nom, g_par_kg: l.g_par_kg, quantite_g: Math.round(l.g_par_kg * total / 100) / 10 }));
+    let salage = null;
+    if (r.jours_salage_par_kg && poids.length) {
+      const j = Math.max(...poids.map(p => Math.max(1, Math.ceil(p / 1000 * r.jours_salage_par_kg))));
+      salage = [h("div", { class: "sub" }, `Salage sous vide · ${fmtN(r.jours_salage_par_kg)} j/kg`), h("div", { class: "big" }, `${j} j → ${fmtD(addDays(st.debut, j))}`)];
+    }
+    side.replaceChildren(...[
+      h("section", { class: "panel" },
+        h("div", { class: "sub" }, `${poids.length} pièce${poids.length > 1 ? "s" : ""} · poids total`), h("div", { class: "big" }, fmtG(total)),
+        h("div", { class: "sub" }, `Cible −${fmtN(r.objectif_perte_pct)} %`), h("div", { class: "big" }, fmtG(total * (1 - r.objectif_perte_pct / 100))),
+        salage),
+      quantitesPanel(qs, total),
+      r.alertes.length ? h("div", { class: "alert" }, r.alertes.join(" · ")) : null].filter(Boolean));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    const pieces = st.pieces.map(num).filter(p => p != null);
+    if (!pieces.length) return toast("Saisis au moins une pièce", true);
+    try {
+      const lot = await api("lots", { method: "POST", body: { recette_id: st.recette.id, debut: st.debut, pieces, notes: e.target.notes.value || null } });
+      toast(`Lot ${lot.code} créé`); location.hash = `#/lots/${lot.id}`;
+    } catch (err) { toast(err.message, true); }
+  }
+
+  drawPieces(); refresh();
+  return [
+    h("div", { class: "head" }, h("h1", {}, "Nouveau lot")),
+    h("div", { class: "split" },
+      h("form", { class: "panel main", onsubmit: submit },
+        h("div", { class: "fields" },
+          h("label", {}, "Recette", selRec),
+          h("label", {}, "Date de début", h("input", { type: "date", value: st.debut, required: true, onchange: e => { st.debut = e.target.value; refresh(); } }))),
+        h("div", {}, h("h2", {}, "Pièces — poids avant salage"), h("div", { class: "sub", style: "margin:-6px 0 12px" }, "Entrée ajoute une ligne."), piecesBox),
+        h("button", { type: "button", class: "btn", style: "align-self:flex-start", onclick: () => { st.pieces.push(""); drawPieces(true); } }, "+ Ajouter une pièce"),
+        h("label", {}, "Notes", h("textarea", { name: "notes", placeholder: "Origine de la viande, boucher, remarques…" })),
+        h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Créer le lot"), h("a", { class: "btn", href: "#/" }, "Annuler"))),
+      side),
+  ];
+}
+
+async function viewRecettes() {
+  const rs = await api("recettes");
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, "Recettes"), h("div", { class: "sub" }, "Une recette utilisée par un lot passe en nouvelle version quand on la modifie.")),
+      h("a", { class: "btn pri", href: "#/recettes/nouveau" }, "Nouvelle recette")),
+    rs.length ? h("div", { class: "grid" }, rs.map(r => h("a", { class: "card", href: `#/recettes/${r.id}` },
+      h("div", { class: "row" }, h("span", { class: "pill" }, r.type_libelle), h("span", { class: "sub" }, `v${r.version} · ${r.nb_lots} lot${r.nb_lots > 1 ? "s" : ""}`),
+        r.alertes.length ? h("span", { class: "pill warn" }, "dose max dépassée") : null),
+      h("div", { class: "t" }, r.nom),
+      h("div", { class: "sub" }, [`objectif −${fmtN(r.objectif_perte_pct)} %`,
+        r.jours_salage_par_kg ? `salage ${fmtN(r.jours_salage_par_kg)} j/kg` : null,
+        r.seche_temp_c != null ? `${fmtN(r.seche_temp_c)} °C` : null, r.seche_hr_pct != null ? `${fmtN(r.seche_hr_pct, 0)} % HR` : null].filter(Boolean).join(" · ")),
+      h("div", { class: "sub" }, r.ingredients.map(i => `${i.nom} ${fmtN(i.g_par_kg)}`).join(" · ") || "—"))))
+      : h("div", { class: "empty" }, "Aucune recette."),
+  ];
+}
+
+async function viewRecetteForm(id) {
+  const [types, ingr, rec] = await Promise.all([api("types"), api("ingredients"), id ? api(`recettes/${id}`) : null]);
+  const actifs = ingr.filter(i => i.actif || (rec && rec.ingredients.some(l => l.ingredient_id === i.id)));
+  const byId = Object.fromEntries(ingr.map(i => [i.id, i]));
+  const st = {
+    lignes: rec ? rec.ingredients.map(l => ({ ingredient_id: l.ingredient_id, g_par_kg: String(l.g_par_kg) })) : [{ ingredient_id: "", g_par_kg: "" }],
+    salage: rec ? !!rec.jours_salage_par_kg : true,
+  };
+  const box = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+  const alertBox = h("div");
+  const salageField = h("label", {}, "Salage sous vide (jours/kg)",
+    h("input", { name: "jours", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_kg ?? "", placeholder: "ex. 4" }));
+
+  function checkAlerts() {
+    const msgs = st.lignes.map(l => { const i = byId[l.ingredient_id], g = num(l.g_par_kg);
+      return i && i.dose_max_g_par_kg && g > i.dose_max_g_par_kg ? `${i.nom} : ${fmtN(g)} g/kg > max ${fmtN(i.dose_max_g_par_kg)} g/kg` : null; }).filter(Boolean);
+    alertBox.replaceChildren(msgs.length ? h("div", { class: "alert" }, msgs.join(" · ")) : "");
+  }
+  function draw() {
+    box.replaceChildren(...st.lignes.map((l, i) => h("div", { class: "row" },
+      h("select", { style: "flex:1 1 220px", "aria-label": "Ingrédient", onchange: e => { l.ingredient_id = +e.target.value; checkAlerts(); } },
+        h("option", { value: "" }, "— ingrédient —"),
+        Object.entries(CATS).map(([c, lib]) => { const opts = actifs.filter(x => x.categorie === c);
+          return opts.length ? h("optgroup", { label: lib }, opts.map(x => h("option", { value: x.id, selected: x.id === l.ingredient_id }, x.nom))) : null; })),
+      h("input", { type: "text", inputmode: "decimal", value: l.g_par_kg, placeholder: "g/kg", style: "width:110px", "aria-label": "Dose en g/kg",
+        oninput: e => { l.g_par_kg = e.target.value; checkAlerts(); } }),
+      h("span", { class: "muted" }, "g/kg"),
+      h("button", { type: "button", class: "btn sm icon", "aria-label": "Retirer l'ingrédient", onclick: () => { st.lignes.splice(i, 1); draw(); } }, "×"))));
+    checkAlerts();
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    const f = e.target;
+    const lignes = st.lignes.filter(l => l.ingredient_id);
+    if (lignes.some(l => !(num(l.g_par_kg) > 0))) return toast("Dose manquante pour un ingrédient", true);
+    const body = {
+      produit_type_id: +f.type.value, nom: f.nom.value, objectif_perte_pct: num(f.objectif.value),
+      jours_salage_par_kg: st.salage ? num(f.jours.value) : null,
+      seche_temp_c: num(f.temp.value), seche_hr_pct: num(f.hr.value), notes: f.notes.value || null,
+      ingredients: lignes.map(l => ({ ingredient_id: +l.ingredient_id, g_par_kg: num(l.g_par_kg) })),
+    };
+    if (st.salage && !body.jours_salage_par_kg) return toast("Indique la durée de salage en jours/kg", true);
+    try {
+      const r = await api(rec ? `recettes/${rec.id}` : "recettes", { method: rec ? "PUT" : "POST", body });
+      toast(rec && r.id !== rec.id ? `Version ${r.version} créée` : "Recette enregistrée");
+      location.hash = "#/recettes";
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function remove() {
+    if (!confirm(`Supprimer la recette « ${rec.nom} » ?`)) return;
+    try { await api(`recettes/${rec.id}`, { method: "DELETE" }); toast("Recette supprimée"); location.hash = "#/recettes"; }
+    catch (err) { toast(err.message, true); }
+  }
+
+  draw();
+  salageField.style.display = st.salage ? "" : "none";
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, rec ? rec.nom : "Nouvelle recette"),
+        rec ? h("div", { class: "sub" }, `v${rec.version} · ${rec.nb_lots} lot${rec.nb_lots > 1 ? "s" : ""}`, rec.nb_lots ? " — enregistrer créera la version " + (rec.version + 1) : "") : null)),
+    h("form", { class: "panel", onsubmit: submit },
+      h("div", { class: "fields" },
+        h("label", {}, "Nom", h("input", { name: "nom", required: true, value: rec?.nom ?? "", readonly: rec ? true : null, placeholder: "ex. Nature" })),
+        h("label", {}, "Produit", h("select", { name: "type" }, types.map(t => h("option", { value: t.id, selected: rec?.produit_type_id === t.id }, t.libelle)))),
+        h("label", {}, "Objectif de perte (%)", h("input", { name: "objectif", required: true, inputmode: "decimal", value: rec?.objectif_perte_pct ?? "35" }))),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.salage, onchange: e => { st.salage = e.target.checked; salageField.style.display = st.salage ? "" : "none"; } }), "Salage sous vide avant la sèche"),
+      h("div", { class: "fields" }, salageField,
+        h("label", {}, "Sèche — température (°C)", h("input", { name: "temp", inputmode: "decimal", value: rec?.seche_temp_c ?? "", placeholder: "ex. 13" })),
+        h("label", {}, "Sèche — hygrométrie (%)", h("input", { name: "hr", inputmode: "decimal", value: rec?.seche_hr_pct ?? "", placeholder: "ex. 75" }))),
+      h("div", {}, h("h2", {}, "Ingrédients"), box,
+        h("div", { class: "row", style: "margin-top:10px" },
+          h("button", { type: "button", class: "btn sm", onclick: () => { st.lignes.push({ ingredient_id: "", g_par_kg: "" }); draw(); } }, "+ Ajouter un ingrédient"),
+          h("a", { href: "#/ingredients", class: "sub" }, "Gérer le catalogue"))),
+      alertBox,
+      h("label", {}, "Notes", h("textarea", { name: "notes", value: rec?.notes ?? "" })),
+      h("div", { class: "row" },
+        h("button", { class: "btn pri", type: "submit" }, "Enregistrer"),
+        h("a", { class: "btn", href: "#/recettes" }, "Annuler"),
+        rec && !rec.nb_lots ? h("button", { type: "button", class: "btn danger", style: "margin-left:auto", onclick: remove }, "Supprimer") : null)),
+  ];
+}
+
+async function viewIngredients() {
+  const list = await api("ingredients");
+  const tbody = h("tbody");
+
+  function line(i) {
+    const s = { nom: i?.nom ?? "", categorie: i?.categorie ?? "epice", dose_max_g_par_kg: i?.dose_max_g_par_kg ?? "", actif: i ? !!i.actif : true };
+    const save = h("button", { type: "button", class: "btn sm" + (i ? "" : " pri"), onclick: async () => {
+      const body = { nom: s.nom, categorie: s.categorie, dose_max_g_par_kg: num(s.dose_max_g_par_kg), actif: s.actif };
+      try { await api(i ? `ingredients/${i.id}` : "ingredients", { method: i ? "PUT" : "POST", body }); toast("Enregistré"); route(); }
+      catch (err) { toast(err.message, true); } } }, i ? "Enregistrer" : "Ajouter");
+    return h("tr", {},
+      h("td", {}, h("input", { value: s.nom, placeholder: "Nom", "aria-label": "Nom", oninput: e => (s.nom = e.target.value) })),
+      h("td", {}, h("select", { "aria-label": "Catégorie", onchange: e => (s.categorie = e.target.value) },
+        Object.entries(CATS).map(([c, l]) => h("option", { value: c, selected: c === s.categorie }, l)))),
+      h("td", {}, h("input", { value: s.dose_max_g_par_kg, inputmode: "decimal", placeholder: "—", style: "width:100px", "aria-label": "Dose max g/kg", oninput: e => (s.dose_max_g_par_kg = e.target.value) })),
+      h("td", {}, h("input", { type: "checkbox", checked: s.actif, "aria-label": "Actif", style: "width:20px;height:20px", onchange: e => (s.actif = e.target.checked) })),
+      h("td", { class: "num muted" }, i ? i.nb_recettes : ""),
+      h("td", { class: "num" }, save));
+  }
+
+  tbody.append(...list.map(line), line(null));
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Ingrédients"),
+      h("div", { class: "sub" }, "Dose max : alerte dans les recettes qui la dépassent. Un ingrédient inactif n'est plus proposé."))),
+    h("section", { class: "panel", style: "overflow-x:auto" },
+      h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Nom"), h("th", {}, "Catégorie"), h("th", {}, "Dose max (g/kg)"), h("th", {}, "Actif"), h("th", { class: "num" }, "Recettes"), h("th", {}))), tbody)),
+  ];
+}
+
+// ---------- routeur ----------
+const ROUTES = [
+  [/^#?\/?$/, viewLots, "lots"],
+  [/^#\/lots\/nouveau$/, viewLotNew, "lots"],
+  [/^#\/lots\/(\d+)$/, viewLot, "lots"],
+  [/^#\/recettes$/, viewRecettes, "recettes"],
+  [/^#\/recettes\/nouveau$/, () => viewRecetteForm(null), "recettes"],
+  [/^#\/recettes\/(\d+)$/, viewRecetteForm, "recettes"],
+  [/^#\/ingredients$/, viewIngredients, "ingredients"],
+];
+
+async function route() {
+  const hash = location.hash || "#/";
+  const [re, fn, nav] = ROUTES.find(([re]) => re.test(hash)) || ROUTES[0];
+  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === nav));
+  try {
+    const m = hash.match(re);
+    $view.replaceChildren(...[await fn(m && m[1])].flat(Infinity).filter(Boolean));
+  } catch (err) {
+    $view.replaceChildren(h("div", { class: "empty" }, `Erreur : ${err.message}`));
+  }
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("hashchange", route);
+route();

@@ -71,6 +71,40 @@ MIGRATIONS: list[str] = [
     INSERT INTO produit_type (code, libelle) VALUES
         ('saucisson', 'Saucisson'), ('coppa', 'Coppa'), ('lonzo', 'Lonzo'), ('magret', 'Magret séché');
     """,
+    # 2 — catalogue d'ingrédients, salage en jours/kg, consignes de sèche, versions archivées
+    """
+    CREATE TABLE ingredient (
+        id INTEGER PRIMARY KEY,
+        nom TEXT NOT NULL UNIQUE,
+        categorie TEXT NOT NULL DEFAULT 'epice',    -- sel, sucre, epice, aromate, ferment, autre
+        dose_max_g_par_kg REAL,                      -- alerte si dépassée dans une recette
+        notes TEXT,
+        actif INTEGER NOT NULL DEFAULT 1
+    );
+    INSERT INTO ingredient (nom, categorie) VALUES
+        ('Sel fin', 'sel'), ('Sel nitrité', 'sel'), ('Dextrose', 'sucre'), ('Sucre', 'sucre'),
+        ('Poivre noir', 'epice'), ('Piment d''Espelette', 'epice'), ('Ail', 'aromate'),
+        ('Ferments', 'ferment');
+    INSERT OR IGNORE INTO ingredient (nom, categorie)
+        SELECT DISTINCT ingredient, 'autre' FROM recette_ingredient;
+    CREATE TABLE recette_ingredient_v2 (
+        id INTEGER PRIMARY KEY,
+        recette_id INTEGER NOT NULL REFERENCES recette(id) ON DELETE CASCADE,
+        ingredient_id INTEGER NOT NULL REFERENCES ingredient(id),
+        g_par_kg REAL NOT NULL,
+        UNIQUE (recette_id, ingredient_id)
+    );
+    INSERT INTO recette_ingredient_v2 (recette_id, ingredient_id, g_par_kg)
+        SELECT ri.recette_id, i.id, ri.g_par_kg
+        FROM recette_ingredient ri JOIN ingredient i ON i.nom = ri.ingredient;
+    DROP TABLE recette_ingredient;
+    ALTER TABLE recette_ingredient_v2 RENAME TO recette_ingredient;
+    ALTER TABLE recette ADD COLUMN jours_salage_par_kg REAL;   -- NULL : pas de salage sous vide
+    ALTER TABLE recette ADD COLUMN seche_temp_c REAL;
+    ALTER TABLE recette ADD COLUMN seche_hr_pct REAL;
+    ALTER TABLE recette ADD COLUMN archivee INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE lot ADD COLUMN notes TEXT;
+    """,
 ]
 
 

@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
+from .api import router
 
 log = logging.getLogger("salaisons")
 STATIC = Path(__file__).parent / "static"
@@ -28,6 +29,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Salaisons", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.include_router(router)
 
 
 @app.get("/api/health")
