@@ -19,8 +19,8 @@ https://github.com/vincentaugier-dev/ha-addons
 ## Publier une version
 
 1. Monter `version` dans `salaisons/config.yaml` et compléter `salaisons/CHANGELOG.md`.
-2. `git tag salaisons-v<version> && git push --tags`
-3. La GitHub Action construit et pousse `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>`.
+2. Pousser sur `main`.
+3. La GitHub Action construit `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>` et pose le tag git `salaisons-v<version>`.
 4. HA propose la mise à jour.
 
-La CI refuse un tag qui ne correspond pas à `version` dans `config.yaml`.
+Un push sans changement de version ne reconstruit rien (la version publiée est immuable). Reconstruction forcée : Actions → Build add-on → Run workflow → force.
