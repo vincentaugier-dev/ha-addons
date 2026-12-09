@@ -20,6 +20,10 @@ Firmware [ESPHome](https://esphome.io) pour un ESP32 qui lit **4 cellules de cha
 
 ### Câblage
 
+![Schéma de câblage](../docs/img/cablage-sechoir.png)
+
+Version vectorielle, à imprimer : [cablage-sechoir.svg](../docs/img/cablage-sechoir.svg).
+
 HX711 alimentés en **3,3 V** (VCC → 3V3, GND → GND), pour rester au niveau logique de l'ESP32. Une horloge (SCK) par HX711 : ne pas la partager.
 
 | Cellule | Capacité | HX711 DT | HX711 SCK |
@@ -103,6 +107,8 @@ Une page toutes les 4 s : cellules 1 à 4 (nom de la pièce, poids en direct, pe
 | 5 V supply | See *Cellar installation*. |
 
 ### Wiring
+
+Wiring diagram (French labels): [PNG](../docs/img/cablage-sechoir.png) · [SVG, printable](../docs/img/cablage-sechoir.svg).
 
 HX711s powered from **3.3 V** (VCC → 3V3, GND → GND) to match the ESP32 logic level. One clock (SCK) per HX711: do not share it.
 
