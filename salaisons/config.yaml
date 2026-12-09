@@ -1,0 +1,29 @@
+name: Salaisons
+version: "0.1.0"
+slug: salaisons
+description: Recettes, lots et suivi de la perte de poids des salaisons
+url: https://github.com/vincentaugier-dev/ha-addons/tree/main/salaisons
+arch:
+  - amd64
+image: ghcr.io/vincentaugier-dev/{arch}-addon-salaisons
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:food-steak
+panel_title: Salaisons
+homeassistant_api: true
+services:
+  - mqtt:want
+map:
+  - type: share
+    read_only: true
+backup_exclude:
+  - "*.tmp"
+options:
+  dev_mode: false
+  log_level: info
+schema:
+  dev_mode: bool
+  log_level: list(debug|info|warning|error)

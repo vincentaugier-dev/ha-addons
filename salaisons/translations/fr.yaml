@@ -1,0 +1,6 @@
+configuration:
+  dev_mode:
+    name: Mode développement
+    description: Charge le code depuis /share/salaisons-dev au lieu de l'image.
+  log_level:
+    name: Niveau de log
