@@ -238,6 +238,12 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX alerte_active ON alerte (cle, fin);
     """,
+    # 8 — fabrication commune : mêlée totale partagée entre plusieurs personnes, seules les pièces du lot sont suivies
+    """
+    ALTER TABLE lot ADD COLUMN melee_g REAL;
+    ALTER TABLE lot ADD COLUMN melee_pieces INTEGER;
+    ALTER TABLE lot ADD COLUMN participants TEXT;
+    """,
 ]
 
 

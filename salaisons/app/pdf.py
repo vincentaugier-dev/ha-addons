@@ -99,15 +99,21 @@ def fiche_lot(lot: dict) -> bytes:
     doc.cell(tw, 6, _t(f"{lot['type_libelle']} - lot {lot['code']}"), new_x="LMARGIN", new_y="NEXT")
     doc.set_font("Helvetica", "B", 22)
     doc.set_text_color(0)
-    doc.cell(tw, 11, _t(lot["recette_nom"]), new_x="LMARGIN", new_y="NEXT")
+    doc.cell(tw, 11, _t(lot["type_libelle"]), new_x="LMARGIN", new_y="NEXT")
     doc.set_font("Helvetica", size=10)
     doc.set_text_color(*GRIS)
     statut = f"terminé le {_d(lot['termine_le'])}" if lot["statut"] == "termine" else \
         f"en cours : {lot['phase_courante'].get('libelle') or PHASES.get(lot['phase_courante']['type'], lot['phase_courante']['type'])}" if lot["phase_courante"] else ""
     if lot.get("process_nom"):
         statut += f" - process {lot['process_nom']}"
-    doc.multi_cell(tw, 5, _t(f"Recette v{lot['recette_version']} - début le {_d(lot['cree_le'])} - objectif -{lot['objectif_perte_pct']:g} % - {statut}"),
+    doc.multi_cell(tw, 5, _t(f"{lot['recette_nom']} v{lot['recette_version']} - début le {_d(lot['cree_le'])} - objectif -{lot['objectif_perte_pct']:g} % - {statut}"),
                    new_x="LMARGIN", new_y="NEXT")
+    if lot["commune"]:
+        tot = f"{lot['melee_pieces']} pièces, " if lot["melee_pieces"] else ""
+        qui = f" - avec {lot['participants']}" if lot["participants"] else ""
+        doc.multi_cell(tw, 5, _t(f"Fabrication commune : {tot}{_g(lot['melee_g'])} de mêlée{qui} - "
+                                 f"{len(lot['pieces'])} pièce{'s' if len(lot['pieces']) > 1 else ''} suivie{'s' if len(lot['pieces']) > 1 else ''} ici"),
+                       new_x="LMARGIN", new_y="NEXT")
     if f:
         doc.set_y(max(doc.get_y(), doc.t_margin + 36))
 
@@ -146,7 +152,7 @@ def fiche_lot(lot: dict) -> bytes:
     table(["Étape", "Début", "Fin", "Détails"], rows, [52, 24, 30, w - 106], ["L", "L", "L", "L"])
 
     # Recette
-    h2(f"Quantités pour {_g(lot['poids_total_g'])}")
+    h2(f"Quantités pour {_g(lot['quantites_pour_g'])}" + (" de mêlée (fabrication commune)" if lot["commune"] else ""))
     table(["Ingrédient", "Dose", "Quantité"],
           [[q["nom"], f"{q['g_par_kg']:g} g/kg", f"{q['quantite_g']:g} g".replace(".", ",")] for q in lot["quantites"]],
           [80, 40, 40], ["L", "R", "R"])

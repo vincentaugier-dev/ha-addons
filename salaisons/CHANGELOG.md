@@ -2,7 +2,9 @@
 
 ## 0.7.1
 
-- Cartes et fiche des lots : le produit (Coppa, Magret séché…) en titre, le nom de la recette en petit.
+- Fabrication commune : une mêlée faite à plusieurs (poids total de viande, nombre total de pièces, participants) ; les quantités d'ingrédients sont calculées sur toute la mêlée, seules les pièces gardées chez soi sont suivies. Repris sur la fiche PDF.
+- Cartes, fiche et PDF des lots : le produit (Coppa, Magret séché…) en titre, le nom de la recette en petit.
+- Migration du schéma v7 → v8.
 
 ## 0.7.0
 

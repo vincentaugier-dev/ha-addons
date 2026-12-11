@@ -321,6 +321,9 @@ class LotIn(BaseModel):
     pieces: list[PieceIn | float] = Field(min_length=1, max_length=60)   # float : poids seul (ancien format)
     process_id: int | None = None                    # None : étapes au choix (mode libre)
     notes: str | None = None
+    melee_g: float | None = Field(default=None, gt=0, le=200000)   # fabrication commune : poids total de viande
+    melee_pieces: int | None = Field(default=None, ge=1, le=1000)
+    participants: str | None = Field(default=None, max_length=300)
 
 
 def quantites(recette: dict, total_g: float) -> list[dict]:
@@ -346,7 +349,9 @@ def _lot(c, lid: int) -> dict:
         ph["libelle"] = lib.get(ph["type"], ph["type"])
     total = sum(p["poids_depart_g"] for p in out["pieces"])
     out["poids_total_g"] = total
-    out["quantites"] = quantites(_recette(c, out["recette_id"]), total)
+    out["commune"] = bool(out["melee_g"])
+    out["quantites"] = quantites(_recette(c, out["recette_id"]), out["melee_g"] or total)
+    out["quantites_pour_g"] = out["melee_g"] or total
     out["salage"] = etapes.a_salage(out)
     for p in out["pieces"]:
         p["jours_salage"] = etapes.jours_salage(out, p["poids_depart_g"], p["epaisseur_cm"]) if out["salage"] else None
@@ -477,8 +482,11 @@ def create_lot(body: LotIn) -> dict:
         n = c.execute("SELECT COUNT(*) FROM lot WHERE code LIKE ?", (prefix + "%",)).fetchone()[0]
         code = f"{prefix}{n + 1:02d}"
         process = etapes.get_process(c, body.process_id) if body.process_id else None
-        lid = c.execute("INSERT INTO lot (code, recette_id, cree_le, statut, notes, process_id) VALUES (?,?,?,?,?,?)",
-                        (code, rec["id"], body.debut.isoformat(), "en_cours", body.notes, body.process_id)).lastrowid
+        lid = c.execute("""INSERT INTO lot (code, recette_id, cree_le, statut, notes, process_id, melee_g, melee_pieces, participants)
+                           VALUES (?,?,?,?,?,?,?,?,?)""",
+                        (code, rec["id"], body.debut.isoformat(), "en_cours", body.notes, body.process_id,
+                         body.melee_g, body.melee_pieces if body.melee_g else None,
+                         (body.participants or "").strip() or None if body.melee_g else None)).lastrowid
         c.executemany("INSERT INTO piece (lot_id, numero, poids_depart_g, epaisseur_cm) VALUES (?,?,?,?)",
                       [(lid, i + 1, p.poids_g, p.epaisseur_cm) for i, p in enumerate(pieces)])
         pdicts = [{"poids_depart_g": p.poids_g, "epaisseur_cm": p.epaisseur_cm} for p in pieces]
@@ -638,6 +646,9 @@ class LotEditIn(BaseModel):
     notes: str | None = None
     recette_id: int | None = None                    # autre recette (ou version) du même type de produit
     pieces: list[PieceEditIn] = Field(min_length=1, max_length=60)
+    melee_g: float | None = Field(default=None, gt=0, le=200000)
+    melee_pieces: int | None = Field(default=None, ge=1, le=1000)
+    participants: str | None = Field(default=None, max_length=300)
 
 
 @router.put("/lots/{lid}")
@@ -659,7 +670,9 @@ def modifier_lot(lid: int, body: LotEditIn) -> dict:
                 raise HTTPException(422, "Début après la fin de la première étape")
             if premiere["debut"][:10] == ancien_debut:
                 c.execute("UPDATE phase SET debut=? WHERE id=?", (body.debut.isoformat(), premiere["id"]))
-        c.execute("UPDATE lot SET cree_le=?, notes=? WHERE id=?", (body.debut.isoformat(), body.notes, lid))
+        c.execute("UPDATE lot SET cree_le=?, notes=?, melee_g=?, melee_pieces=?, participants=? WHERE id=?",
+                  (body.debut.isoformat(), body.notes, body.melee_g, body.melee_pieces if body.melee_g else None,
+                   (body.participants or "").strip() or None if body.melee_g else None, lid))
         existantes = {p["id"]: p for p in lot["pieces"]}
         if {p.id for p in body.pieces if p.id is not None} - set(existantes):
             raise HTTPException(422, "Pièce hors du lot")
