@@ -16,7 +16,7 @@ CATEGORIES = ("observation", "probleme", "degustation")
 
 # ---------- réglages ----------
 
-REGLAGES = {"url_base": "", "etiquette_largeur_mm": "50", "etiquette_hauteur_mm": "30", "etiquette_planche": "0"}
+REGLAGES = {"url_base": "", "etiquette_largeur_mm": "50", "etiquette_hauteur_mm": "30", "etiquette_planche": "0", "etiquette_drapeau": "0"}
 
 
 def reglages(c) -> dict:
@@ -30,6 +30,7 @@ class ReglagesIn(BaseModel):
     etiquette_largeur_mm: float | None = Field(default=None, ge=20, le=150)
     etiquette_hauteur_mm: float | None = Field(default=None, ge=12, le=150)
     etiquette_planche: bool | None = None
+    etiquette_drapeau: bool | None = None
 
 
 @router.get("/reglages")
@@ -212,6 +213,6 @@ def etiquettes_lot(lid: int, base: str = "", pieces: bool = True, lot: bool = Tr
     if not items:
         raise HTTPException(422, "Aucune étiquette demandée")
     data = etiquettes.pdf(items, float(reg["etiquette_largeur_mm"]), float(reg["etiquette_hauteur_mm"]),
-                          reg["etiquette_planche"] == "1")
+                          reg["etiquette_planche"] == "1", reg["etiquette_drapeau"] == "1")
     return Response(data, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="etiquettes-{l["code"]}.pdf"'})

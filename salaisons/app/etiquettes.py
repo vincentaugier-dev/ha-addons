@@ -80,14 +80,33 @@ def _etiquette(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) ->
         cy += hauteur_ligne(pt)
 
 
-def pdf(items: list[dict], largeur: float, hauteur: float, planche: bool = False) -> bytes:
+PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
+
+
+def _poser(doc: FPDF, x: float, y: float, w: float, h: float, item: dict, drapeau: bool) -> None:
+    """Étiquette simple, ou drapeau : le contenu en double, de part et d'autre d'un pli central.
+    Pliée en deux autour du fil (pli vertical), les deux moitiés se lisent à l'endroit, une de chaque côté."""
+    if not drapeau:
+        _etiquette(doc, x, y, w, h, item)
+        return
+    demi = (w - PLI) / 2
+    _etiquette(doc, x, y, demi, h, item)
+    _etiquette(doc, x + demi + PLI, y, demi, h, item)
+    doc.set_draw_color(170)
+    doc.set_line_width(0.15)
+    doc.set_dash_pattern(dash=1, gap=1.2)
+    doc.line(x + w / 2, y + 1, x + w / 2, y + h - 1)
+    doc.set_dash_pattern()
+
+
+def pdf(items: list[dict], largeur: float, hauteur: float, planche: bool = False, drapeau: bool = False) -> bytes:
     if not planche:
         doc = FPDF(orientation="P", unit="mm", format=(largeur, hauteur))
         doc.set_auto_page_break(False)
         doc.set_margins(0, 0, 0)
         for it in items:
             doc.add_page()
-            _etiquette(doc, 0, 0, largeur, hauteur, it)
+            _poser(doc, 0, 0, largeur, hauteur, it, drapeau)
         return bytes(doc.output())
 
     doc = FPDF(orientation="P", unit="mm", format="A4")
@@ -102,6 +121,7 @@ def pdf(items: list[dict], largeur: float, hauteur: float, planche: bool = False
         if n == 0:
             doc.add_page()
         x, y = marge + (n % cols) * largeur, marge + (n // cols) * hauteur
+        doc.set_draw_color(200)
         doc.rect(x, y, largeur, hauteur)
-        _etiquette(doc, x, y, largeur, hauteur, it)
+        _poser(doc, x, y, largeur, hauteur, it, drapeau)
     return bytes(doc.output())

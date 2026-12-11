@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Étiquettes « drapeau » : contenu en double de part et d'autre d'un pli central, pour plier l'étiquette autour du fil de suspension (ex. 90 × 29 mm).
+
 ## 0.6.0
 
 - Historique des lots : tous les lots en cours et terminés, durée, perte finale et écart à l'objectif, note de dégustation, problèmes ; recherche, filtres, tri ; comparaison par recette.
