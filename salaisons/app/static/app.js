@@ -201,7 +201,8 @@ async function viewLot(id) {
         h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `Recette v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} % · `,
           l.process_nom ? h("a", { href: `#/process/${l.process_id}` }, `process ${l.process_nom}`) : "étapes libres")),
       h("div", { class: "row" },
-        h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener" }, "Étiquettes QR"),
+        h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener", title: "Une étiquette par pièce" }, "Étiquettes QR"),
+        h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?pieces=false&lot=true&base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener", title: "Une seule étiquette pour tout le lot (sac, bac…)" }, "Étiquette du lot"),
         h("a", { class: "btn", href: `api/lots/${l.id}/pdf`, download: `lot-${l.code}.pdf` }, "Fiche PDF"),
         h("a", { class: "btn", href: "#/" }, "Retour"))),
     h("div", { class: "split" },
@@ -929,6 +930,19 @@ function panelBase() {
 async function viewReglages() {
   const reg = await api("reglages");
   const detecte = panelBase();
+  const apercu = h("img", { src: `api/reglages/logo?t=${Date.now()}`, alt: "Logo des étiquettes", style: "width:96px;height:96px;object-fit:contain;background:#fff;border-radius:12px;padding:6px" });
+  async function envoyerLogo() {
+    const f = await choisirPhoto();
+    if (!f) return;
+    try {
+      const r = await fetch("api/reglages/logo", { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: f });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+      toast("Logo enregistré"); route();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function retirerLogo() {
+    try { await api("reglages/logo", { method: "DELETE" }); toast("Logo par défaut rétabli"); route(); } catch (err) { toast(err.message, true); }
+  }
   async function save(e) {
     e.preventDefault();
     const f = e.target;
@@ -951,7 +965,12 @@ async function viewReglages() {
         h("label", {}, "Largeur (mm)", h("input", { name: "lw", inputmode: "decimal", value: reg.etiquette_largeur_mm })),
         h("label", {}, "Hauteur (mm)", h("input", { name: "lh", inputmode: "decimal", value: reg.etiquette_hauteur_mm }))),
       h("label", { class: "check" }, h("input", { type: "checkbox", name: "planche", checked: reg.etiquette_planche === "1" }), "Planche A4 (sinon une étiquette par page, pour une imprimante à rouleau)"),
-      h("label", { class: "check" }, h("input", { type: "checkbox", name: "drapeau", checked: reg.etiquette_drapeau === "1" }), "Drapeau à plier autour du fil : QR code d'un côté, logo et détails de l'autre (ex. 90 × 29 mm)"),
+      h("label", { class: "check" }, h("input", { type: "checkbox", name: "drapeau", checked: reg.etiquette_drapeau === "1" }), "Drapeau à plier autour du fil : QR code et infos d'un côté, logo et produit de l'autre (ex. 90 × 29 mm)"),
+      h("div", { class: "row" }, apercu,
+        h("div", { style: "display:flex;flex-direction:column;gap:8px" },
+          h("div", { class: "sub" }, "Logo imprimé sur la face « produit » des étiquettes drapeau, à la taille du QR code. Image carrée de préférence (un logo rond y tient parfaitement), imprimée en noir et blanc."),
+          h("div", { class: "row" }, h("button", { type: "button", class: "btn sm pri", onclick: envoyerLogo }, reg.logo_perso ? "Changer le logo" : "Mettre mon logo"),
+            reg.logo_perso ? h("button", { type: "button", class: "btn sm", onclick: retirerLogo }, "Logo par défaut") : null))),
       h("label", {}, "Adresse ouverte par le QR code",
         h("input", { name: "url", value: reg.url_base, placeholder: detecte })),
       h("div", { class: "sub" }, "Laisse vide pour utiliser l'adresse actuelle de Home Assistant (", h("code", {}, detecte), "). Pour scanner depuis l'extérieur, mets l'adresse externe du panneau Salaisons, par exemple celle de Nabu Casa."),

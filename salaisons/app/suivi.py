@@ -2,8 +2,8 @@
 from datetime import date, timedelta
 from datetime import date as Date
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from . import db, etiquettes
@@ -36,7 +36,7 @@ class ReglagesIn(BaseModel):
 @router.get("/reglages")
 def get_reglages() -> dict:
     with db.connect() as c:
-        return reglages(c)
+        return {**reglages(c), "logo_perso": (db.DATA_DIR / "logo-etiquette.png").exists()}
 
 
 @router.put("/reglages")
@@ -196,8 +196,31 @@ def url_qr(base: str, code: str, numero: int | None = None) -> str:
     return f"{base}{sep}lot={code}" + (f"&piece={numero}" if numero else "")
 
 
+@router.put("/reglages/logo")
+async def put_logo(request: Request) -> dict:
+    data = await request.body()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(422, "Image vide ou trop lourde (10 Mo max)")
+    try:
+        etiquettes.enregistrer_logo(data)
+    except Exception:
+        raise HTTPException(422, "Image illisible")
+    return {"logo": True}
+
+
+@router.delete("/reglages/logo")
+def delete_logo() -> dict:
+    etiquettes.supprimer_logo()
+    return {"logo": False}
+
+
+@router.get("/reglages/logo")
+def get_logo() -> FileResponse:
+    return FileResponse(etiquettes.logo_fichier(), media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
 @router.get("/lots/{lid}/etiquettes")
-def etiquettes_lot(lid: int, base: str = "", pieces: bool = True, lot: bool = True) -> Response:
+def etiquettes_lot(lid: int, base: str = "", pieces: bool = True, lot: bool = False) -> Response:
     """PDF d'étiquettes : une pour le lot et/ou une par pièce, avec QR code vers la fiche du lot."""
     with db.connect() as c:
         l = _lot(c, lid)

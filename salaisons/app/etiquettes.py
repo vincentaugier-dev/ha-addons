@@ -84,92 +84,119 @@ def _etiquette(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) ->
 PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
 
 
-LOGO = Path(__file__).parent / "static" / "img" / "etiquette-logo.png"
+LOGO_DEFAUT = Path(__file__).parent / "static" / "img" / "etiquette-logo.png"
+
+
+def logo_fichier() -> Path:
+    """Logo personnalisé (Réglages → Étiquettes) s'il existe, sinon le saucisson fourni."""
+    from . import db
+    perso = db.DATA_DIR / "logo-etiquette.png"
+    return perso if perso.exists() else LOGO_DEFAUT
+
+
+def enregistrer_logo(data: bytes) -> None:
+    """Logo reçu : niveaux de gris (impression thermique), 600 px max, PNG dans /data."""
+    from PIL import Image, ImageOps
+    from . import db
+    im = Image.open(io.BytesIO(data))
+    im.load()
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        fond = Image.new("RGBA", im.size, "white")
+        fond.alpha_composite(im)
+        im = fond
+    im = im.convert("L")
+    im.thumbnail((600, 600))
+    im.save(db.DATA_DIR / "logo-etiquette.png", "PNG")
+
+
+def supprimer_logo() -> None:
+    from . import db
+    (db.DATA_DIR / "logo-etiquette.png").unlink(missing_ok=True)
+
+
+def _infos(item: dict) -> tuple[list[tuple[str, str, float]], ...]:
+    lot, p = item["lot"], item["piece"]
+    if p:
+        return [(lot["code"], "B", 9), (f"#{p['numero']}", "B", 14), (_d(lot["cree_le"]), "", 7),
+                (f"Cible {_g(p['cible_g'])}", "", 7)]
+    return [(lot["code"], "B", 9), ("Lot complet", "B", 8), (_d(lot["cree_le"]), "", 7),
+            (f"Objectif -{lot['objectif_perte_pct']:g} %", "", 7)]
+
+
+def _bloc(doc: FPDF, x: float, y: float, w: float, h: float, lignes, k: float, centre: bool = False) -> None:
+    """Lignes de texte centrées verticalement dans la zone, police réduite si une ligne déborde."""
+    tailles = []
+    for t, st, pt in lignes:
+        pt *= k
+        doc.set_font("Helvetica", st, pt)
+        while pt > 4 and doc.get_string_width(_t(t)) > w:
+            pt -= 0.5
+            doc.set_font("Helvetica", st, pt)
+        tailles.append(pt)
+    total = sum(pt * 0.43 for pt in tailles)
+    cy = y + max(0, (h - total) / 2)
+    doc.set_text_color(0)
+    for (t, st, _), pt in zip(lignes, tailles):
+        doc.set_font("Helvetica", st, pt)
+        doc.set_xy(x, cy)
+        doc.cell(w, pt * 0.43, _ajuster(doc, t, w), align="C" if centre else "")
+        cy += pt * 0.43
 
 
 def _face_qr(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) -> None:
-    """Face « QR » du drapeau : grand QR code, code du lot et numéro de pièce."""
-    m = max(1.2, h * 0.05)
-    if h >= w * 0.85:
-        # face presque carrée (ex. 102 × 51 plié) : QR en haut, code dessous
-        k = max(0.55, min(1.6, w / 40))
-        pt = 10 * k
-        cote = min(w - 2 * m, h - 2 * m - pt * 0.5)
-        doc.image(_qr_png(item["qr"]), x=x + (w - cote) / 2, y=y + m, w=cote, h=cote)
-        t = item["lot"]["code"] + (f"  #{item['piece']['numero']}" if item["piece"] else "")
-        doc.set_font("Helvetica", "B", pt)
-        while pt > 4 and doc.get_string_width(_t(t)) > w - 2 * m:
-            pt -= 0.5
-            doc.set_font("Helvetica", "B", pt)
-        doc.set_text_color(0)
-        doc.set_xy(x + m, y + m + cote + 0.5)
-        doc.cell(w - 2 * m, pt * 0.42, _t(t), align="C")
-        return
-    cote = min(h - 2 * m, w * 0.58)
-    doc.image(_qr_png(item["qr"]), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote)
-    tx = x + m + cote + 1.5
-    tw = x + w - m - tx
-    k = max(0.55, min(1.6, h / 30))
-    lignes = [(item["lot"]["code"], "B", 8.5 * k)]
-    if item["piece"]:
-        lignes.append((f"#{item['piece']['numero']}", "B", 14 * k))
-    total = sum(pt * 0.42 for _, _, pt in lignes)
-    cy = y + (h - total) / 2
-    doc.set_text_color(0)
-    for t, st, pt in lignes:
-        doc.set_font("Helvetica", st, pt)
-        while pt > 4 and doc.get_string_width(_t(t)) > tw:      # réduire plutôt que tronquer le code
-            pt -= 0.5
-            doc.set_font("Helvetica", st, pt)
-        doc.set_xy(tx, cy)
-        doc.cell(tw, pt * 0.42, _ajuster(doc, t, tw))
-        cy += pt * 0.42
-
-
-def _face_details(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) -> None:
-    """Face « détails » du drapeau : logo, nom, lot, date, poids."""
-    lot, p = item["lot"], item["piece"]
+    """Face « QR » du drapeau : QR code, puis lot, pièce, date de début, poids cible."""
     m = max(1.2, h * 0.05)
     k = max(0.55, min(1.6, h / 30, w / 40))
-    lw = min(w * 0.34, h * 0.28 * 368 / 261)
-    lh = lw * 261 / 368
-    if LOGO.exists():
-        doc.image(str(LOGO), x=x + m, y=y + m, w=lw, h=lh)
-    tx, tw = x + m + lw + 1.5, w - 2 * m - lw - 1.5
-    doc.set_text_color(0)
-    doc.set_font("Helvetica", "B", 9 * k)
-    nom = _decouper(doc, lot["recette_nom"], tw, 2)
-    cy = y + m + max(0, (lh - len(nom) * 9 * k * 0.4) / 2)
-    for l in nom:
-        doc.set_xy(tx, cy)
-        doc.cell(tw, 9 * k * 0.4, l)
-        cy += 9 * k * 0.4
-    cy = max(cy, y + m + lh) + 0.8
-    lignes = [f"Lot {lot['code']}" + (f" - pièce #{p['numero']}" if p else ""), f"Début {_d(lot['cree_le'])}"]
-    lignes += [f"Départ {_g(p['poids_depart_g'])}", f"Cible {_g(p['cible_g'])}"] if p else \
-        [f"{len(lot['pieces'])} pièces - {_g(lot['poids_total_g'])}", f"Objectif -{lot['objectif_perte_pct']:g} %"]
-    pt = 7 * k
-    doc.set_font("Helvetica", "", pt)
-    for l in lignes:
-        if cy + pt * 0.42 > y + h - m * 0.5:
-            break
-        doc.set_xy(x + m, cy)
-        doc.cell(w - 2 * m, pt * 0.42, _ajuster(doc, l, w - 2 * m))
-        cy += pt * 0.42
+    lignes = _infos(item)
+    if h >= w * 0.85:
+        # face presque carrée : QR en haut, infos dessous sur deux lignes
+        pt = 8 * k
+        cote = min(w - 2 * m, h - 2 * m - 2 * pt * 0.45)
+        doc.image(_qr_png(item["qr"]), x=x + (w - cote) / 2, y=y + m, w=cote, h=cote)
+        l1 = lignes[0][0] + (f"  {lignes[1][0]}" if item["piece"] else "")
+        _bloc(doc, x + m, y + m + cote, w - 2 * m, h - 2 * m - cote,
+              [(l1, "B", 8), (f"{lignes[2][0]}  -  {lignes[3][0]}", "", 7)], k, centre=True)
+        return
+    cote = min(h - 2 * m, w * 0.56)
+    doc.image(_qr_png(item["qr"]), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote)
+    tx = x + m + cote + 1.5
+    _bloc(doc, tx, y + m, x + w - m - tx, h - 2 * m, lignes, k)
+
+
+def _face_logo(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) -> None:
+    """Face « logo » du drapeau : logo (rond, de la taille du QR) et nom du produit."""
+    m = max(1.2, h * 0.05)
+    k = max(0.55, min(1.6, h / 30, w / 40))
+    nom = item["lot"]["type_libelle"]
+    if h >= w * 0.85:
+        pt = 12 * k
+        cote = min(w - 2 * m, h - 2 * m - pt * 0.5)
+        doc.image(str(logo_fichier()), x=x + (w - cote) / 2, y=y + m, w=cote, h=cote, keep_aspect_ratio=True)
+        _bloc(doc, x + m, y + m + cote, w - 2 * m, h - 2 * m - cote, [(nom, "B", 12)], k, centre=True)
+        return
+    cote = min(h - 2 * m, w * 0.56)
+    doc.image(str(logo_fichier()), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote, keep_aspect_ratio=True)
+    tx = x + m + cote + 1.5
+    tw = x + w - m - tx
+    doc.set_font("Helvetica", "B", 12 * k)
+    mots = _decouper(doc, nom, tw, 2)
+    _bloc(doc, tx, y + m, tw, h - 2 * m, [(l, "B", 12) for l in mots], k)
 
 
 PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
 
 
 def _poser(doc: FPDF, x: float, y: float, w: float, h: float, item: dict, drapeau: bool) -> None:
-    """Étiquette simple, ou drapeau : QR code d'un côté du pli central, logo et détails de l'autre.
+    """Étiquette simple, ou drapeau : QR code et infos d'un côté du pli central, logo et produit de l'autre.
     Pliée en deux autour du fil (pli vertical), chaque face se lit à l'endroit."""
     if not drapeau:
         _etiquette(doc, x, y, w, h, item)
         return
     demi = (w - PLI) / 2
     _face_qr(doc, x, y, demi, h, item)
-    _face_details(doc, x + demi + PLI, y, demi, h, item)
+    _face_logo(doc, x + demi + PLI, y, demi, h, item)
     doc.set_draw_color(170)
     doc.set_line_width(0.15)
     doc.set_dash_pattern(dash=1, gap=1.2)

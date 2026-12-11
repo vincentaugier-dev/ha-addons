@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+- Étiquettes drapeau : QR code, lot, pièce, date de début et poids cible d'un côté ; logo et nom du produit de l'autre.
+- Logo des étiquettes personnalisable (Réglages → Étiquettes), converti en noir et blanc.
+- « Étiquettes QR » imprime une étiquette par pièce ; « Étiquette du lot » en imprime une pour tout le lot.
+
 ## 0.6.1
 
 - Étiquettes « drapeau » à plier autour du fil de suspension (ex. 90 × 29 mm) : QR code, code du lot et numéro de pièce d'un côté ; logo, recette, lot, date de début et poids de l'autre.
