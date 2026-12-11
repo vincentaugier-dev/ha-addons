@@ -16,7 +16,7 @@ CATEGORIES = ("observation", "probleme", "degustation")
 
 # ---------- réglages ----------
 
-REGLAGES = {"url_base": "", "etiquette_largeur_mm": "102", "etiquette_hauteur_mm": "51", "etiquette_planche": "0", "etiquette_drapeau": "1"}
+REGLAGES = {"url_base": "", "etiquette_largeur_mm": "90", "etiquette_hauteur_mm": "29", "etiquette_planche": "0", "etiquette_drapeau": "1"}
 
 
 def reglages(c) -> dict:

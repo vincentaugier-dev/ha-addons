@@ -3,7 +3,7 @@
 ## 0.6.1
 
 - Étiquettes « drapeau » à plier autour du fil de suspension (ex. 90 × 29 mm) : QR code, code du lot et numéro de pièce d'un côté ; logo, recette, lot, date de début et poids de l'autre.
-- Format d'étiquette par défaut : 102 × 51 mm en drapeau.
+- Format d'étiquette par défaut : 90 × 29 mm en drapeau (Brother DK-11201).
 
 ## 0.6.0
 
