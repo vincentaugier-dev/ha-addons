@@ -18,26 +18,59 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 | **Recette** | Ingrédients en g/kg, objectif de perte, règle de salage, consignes de sèche. Versionnée. |
 | **Lot** | Une fabrication : une recette, une date de début, des pièces. Code automatique `S-2026-01` (S saucisson, C coppa, L lonzo, M magret). |
 | **Pièce** | Un morceau du lot, avec son **poids avant salage** (référence de toutes les pertes). |
-| **Étape** | Phase du lot, avec dates de début et de fin. |
-| **Pesée** | Poids d'une pièce à une date : pré-sèche, manuelle, finale (puis cellule de charge, à venir). |
+| **Étape** | Phase du lot, avec dates de début et de fin. La liste des étapes se modifie dans *Réglages → Étapes*. |
+| **Process** | Enchaînement d'étapes connu pour un produit (ex. coppa), avec une règle de durée par étape. Facultatif. |
+| **Commentaire** | Note datée dans le journal du lot : observation, problème ou dégustation notée sur 5. |
+| **Pesée** | Poids d'une pièce à une date : pré-sèche, manuelle, finale, ou mesure d'une cellule de charge. |
 
 ### Parcours d'un lot
 
-1. **Ingrédients** — vérifiez le catalogue (onglet *Ingrédients*). Ajoutez vos épices ; indiquez une *dose max* pour les ingrédients à surveiller : toute recette qui la dépasse affiche une alerte. Un ingrédient *inactif* n'est plus proposé mais reste dans les recettes existantes.
-2. **Recette** — *Recettes → Nouvelle recette* : produit, objectif de perte, ingrédients en g/kg. Cochez *Salage sous vide* pour indiquer la durée en **jours/kg** et, si besoin, une **durée minimale**. Les consignes de température et d'hygrométrie de sèche sont indicatives.
-3. **Lot** — *Lots → Nouveau lot* : choisissez la recette et la date, saisissez le poids de **chaque pièce avant salage** (la touche Entrée ajoute une ligne). Le panneau de droite calcule en direct le poids total, la cible, les **quantités à peser** et la date de fin de salage.
-4. **Étapes** — sur la fiche du lot, *Passer à l'étape suivante* :
-   - ordre : salage sous vide → préparation / embossage → étuvage → fumage → sèche → homogénéisation sous vide → terminé ;
-   - on peut **sauter** des étapes, pas revenir en arrière ;
+1. **Ingrédients** — vérifiez le catalogue (*Réglages → Ingrédients*). Ajoutez vos épices ; indiquez une *dose max* pour les ingrédients à surveiller : toute recette qui la dépasse affiche une alerte. Un ingrédient *inactif* n'est plus proposé mais reste dans les recettes existantes.
+2. **Recette** — *Recettes → Nouvelle recette* : produit, objectif de perte, ingrédients en g/kg, **process par défaut**. Cochez *Salage sous vide* et choisissez la règle : **jours par kg**, ou **jours par cm d'épaisseur + n jours** (n = 1 par défaut), avec si besoin une **durée minimale**. Les consignes de température et d'hygrométrie de sèche sont indicatives.
+3. **Lot** — *Lots → Nouveau lot* : choisissez la recette, la date et le **process** (celui de la recette est proposé ; « Aucun » laisse les étapes au choix). Saisissez le poids de **chaque pièce avant salage**, et son **épaisseur** si la recette sale en jours/cm (la touche Entrée ajoute une ligne). Le panneau de droite calcule en direct le poids total, la cible, les **quantités à peser**, la date de fin de salage et les étapes du process.
+4. **Étapes** — sur la fiche du lot :
+   - **avec un process**, l'étape suivante est imposée et sa fin prévue se calcule toute seule (voir *Process*). *Terminer le lot* reste possible à tout moment, et *Quitter le process* repasse le lot en étapes libres ;
+   - **sans process**, *Passer à l'étape suivante* propose les étapes actives placées après l'étape en cours (ordre de *Réglages → Étapes*) ; on peut **sauter** des étapes, pas revenir en arrière ;
+   - le bloc *Étapes* montre les étapes faites, en cours et **prévues** ; *Corriger* modifie les dates ou les notes d'une étape déjà saisie ;
    - **fumage** : mélange de bois et durée en heures ;
    - **sèche** : saisissez la **pesée pré-sèche** de chaque pièce (recommandé) ;
    - **terminer** : saisissez la pesée finale ; le lot passe en *Terminé*.
 5. **Pesées** — *Tour de cave* liste toutes les pièces des lots en cours : saisissez les poids du jour (laissez vide ce que vous ne pesez pas) et enregistrez.
-6. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées, photo.
+6. **Journal** — sur la fiche du lot, ajoutez des commentaires datés tout au long du process et après : *Observation*, *Problème* (signalé sur la carte du lot et dans l'historique) ou *Dégustation* avec une **note sur 5**. Chaque commentaire retient l'étape en cours à sa date et peut viser une pièce. Ils restent modifiables, même lot terminé.
+7. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées, commentaires, photo.
+8. **Étiquettes QR** — bouton *Étiquettes QR* : un PDF avec une étiquette pour le lot et une par pièce (code du lot, numéro de pièce, recette, date de début, poids de départ, cible) et un **QR code** qui ouvre la fiche du lot dans Home Assistant.
+
+### Process et étapes
+
+- **Réglages → Étapes** : la liste des étapes proposées. Renommez, réordonnez (colonne *Ordre*), ajoutez vos étapes (ex. *Bridage*), cochez *Pesée* pour qu'une pesée soit demandée en y entrant, désactivez celles que vous n'utilisez pas. Les étapes fournies ne se suppriment pas ; une étape déjà utilisée non plus (désactivez-la).
+- **Réglages → Process** : un process par produit, avec ses étapes dans l'ordre et une **règle de durée** pour chacune :
+
+| Règle | Fin prévue de l'étape |
+|---|---|
+| Durée fixe | début + n jours |
+| Règle de salage de la recette | début + durée de salage de la pièce la plus longue (jours/kg ou jours/cm) |
+| Jours par kg | début + n jours × poids de la pièce la plus lourde (kg) |
+| Jusqu'à l'objectif de perte | date estimée d'après la vitesse de perte des cellules ; à défaut, le minimum |
+| Pas de durée prévue | aucune |
+
+  Chaque règle accepte un **minimum** en jours et une **consigne** (température, hygrométrie…). Quatre process d'exemple sont fournis (coppa, lonzo, magret, saucisson) avec des durées libres : réglez-les selon vos habitudes. Modifier un process s'applique aux prochaines étapes des lots qui le suivent.
+
+### Historique
+
+*Historique* liste tous les lots, en cours et terminés : durée totale et durée de sèche, perte finale et **écart à l'objectif**, note de dégustation moyenne, nombre de problèmes et de commentaires. Recherche (code, recette, texte des commentaires), filtres par statut, produit et recette, tri par colonne. Les lignes avec un problème ou une note ≤ 2 sont surlignées. Le tableau *Comparaison par recette* fait les moyennes des lots terminés de chaque recette, toutes versions confondues (les versions utilisées sont indiquées).
+
+### Calendrier
+
+*Calendrier* affiche un mois : une ligne par lot, une barre par étape (pleine = faite ou en cours, hachurée = prévue d'après le process ; contour rouge = fin prévue dépassée), une ligne verticale pour aujourd'hui. Sous la frise, la liste des **échéances** du mois (fins d'étapes prévues, étapes en retard, lots terminés) et des commentaires. Flèches pour changer de mois.
+
+### Étiquettes et QR code
+
+- **Réglages → Étiquettes** : taille de l'étiquette en mm (50 × 30 par défaut). Par défaut, une étiquette par page pour une imprimante à rouleau ; cochez *Planche A4* pour imprimer sur des planches d'étiquettes.
+- Le QR code contient l'adresse du panneau Salaisons dans Home Assistant suivie de `?lot=CODE` : en l'ouvrant, l'app affiche directement la fiche du lot. Par défaut l'adresse est celle utilisée pour ouvrir l'app ; pour scanner depuis l'extérieur de la maison, indiquez dans *Adresse ouverte par le QR code* l'adresse externe du panneau (Nabu Casa ou votre domaine). Il faut être connecté à Home Assistant pour voir la fiche.
 
 ### Photos et produits
 
-- Chaque produit a une **illustration** fournie. Dans *Produits*, *Mettre ma photo* la remplace par votre **photo par défaut**, utilisée par tous les lots de ce produit ; *Illustration* revient au dessin.
+- Chaque produit a une **illustration** fournie. Dans *Réglages → Produits*, *Mettre ma photo* la remplace par votre **photo par défaut**, utilisée par tous les lots de ce produit ; *Illustration* revient au dessin.
 - Sur la fiche d'un lot, *Photo du lot* donne au lot sa **propre photo** (sur téléphone, l'appareil photo est proposé) ; *Retirer* revient à la photo du produit.
 - Les photos sont réduites (1600 px) avant l'envoi, réencodées en JPEG et **débarrassées de leurs métadonnées** (EXIF, position GPS). Formats : ceux que votre navigateur sait ouvrir (JPEG, PNG, WebP ; HEIC selon le navigateur).
 - *Produits* permet aussi d'**ajouter un produit** (ventrèche, bresaola…) avec son **code de lot** (1 à 3 lettres, unique) : `V-2026-01`.
@@ -62,7 +95,8 @@ Matériel, câblage, firmware ESPHome et étalonnage : voir `esphome/README.md` 
 | Valeur | Formule |
 |---|---|
 | Quantité d'un ingrédient | dose (g/kg) × poids total des pièces au départ (kg) |
-| Durée de salage d'une pièce | max(durée minimale ; ⌈poids (kg) × jours/kg⌉), au moins 1 jour |
+| Durée de salage d'une pièce (jours/kg) | max(durée minimale ; ⌈poids (kg) × jours/kg⌉), au moins 1 jour |
+| Durée de salage d'une pièce (jours/cm) | max(durée minimale ; ⌈épaisseur (cm) × jours/cm + n⌉), au moins 1 jour |
 | Fin de salage du lot | date de début + durée de la pièce la plus longue |
 | Poids cible | poids avant salage × (1 − objectif) |
 | Perte totale | 1 − dernier poids / poids avant salage |
@@ -76,7 +110,7 @@ Une pesée plus lourde que la précédente de la même pièce est refusée tant 
 
 ### Versions de recette
 
-Modifier une recette **non utilisée** la met à jour. Modifier une recette **déjà utilisée** par un lot crée la version suivante (v2, v3…) et archive l'ancienne : chaque lot garde la recette exacte avec laquelle il a été fait. Une recette utilisée ne peut pas être supprimée.
+Une recette se **corrige sur place** : *Corriger cette version* met à jour la version actuelle, y compris pour les lots qui l'utilisent (la date de correction est affichée). Pour garder l'ancienne recette intacte sur les lots déjà faits, *Enregistrer en v2* crée la version suivante et archive l'ancienne ; les nouveaux lots prennent la nouvelle version. Une recette utilisée ne peut pas être supprimée.
 
 ### Options
 
@@ -117,26 +151,59 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 | **Recipe** | Ingredients in g/kg, loss target, curing rule, drying set-points. Versioned. |
 | **Batch** (*lot*) | One production run: a recipe, a start date, pieces. Automatic code `S-2026-01` (S saucisson, C coppa, L lonzo, M magret). |
 | **Piece** | One piece of meat in the batch, with its **weight before salting** (the reference for every loss figure). |
-| **Stage** (*étape*) | A phase of the batch, with start and end dates. |
-| **Weighing** (*pesée*) | A piece's weight on a date: pre-drying, manual, final (load cell to come). |
+| **Stage** (*étape*) | A phase of the batch, with start and end dates. The stage list is edited in *Réglages → Étapes*. |
+| **Process** | A known sequence of stages for a product (e.g. coppa), with a duration rule per stage. Optional. |
+| **Comment** (*commentaire*) | A dated note in the batch log: observation, problem, or tasting rated out of 5. |
+| **Weighing** (*pesée*) | A piece's weight on a date: pre-drying, manual, final, or a load-cell reading. |
 
 ### Batch workflow
 
-1. **Ingredients** — check the catalogue (*Ingrédients* tab). Add your spices; set a *max dose* on ingredients you want to watch: any recipe exceeding it shows a warning. An *inactive* ingredient is no longer offered but stays in existing recipes.
-2. **Recipe** — *Recettes → Nouvelle recette*: product, loss target, ingredients in g/kg. Tick *Salage sous vide* (vacuum curing) to enter the time in **days per kg** and, if needed, a **minimum duration**. Drying temperature and humidity are indicative.
-3. **Batch** — *Lots → Nouveau lot*: pick the recipe and the date, enter the weight of **each piece before salting** (Enter adds a row). The right-hand panel computes live the total weight, the target, the **quantities to weigh out** and the end of curing.
-4. **Stages** — on the batch page, *Passer à l'étape suivante* (next stage):
-   - order: vacuum curing → preparation / casing → fermentation → smoking → drying → vacuum equalisation → done;
-   - stages can be **skipped**, not reversed;
+1. **Ingredients** — check the catalogue (*Réglages → Ingrédients*). Add your spices; set a *max dose* on ingredients you want to watch: any recipe exceeding it shows a warning. An *inactive* ingredient is no longer offered but stays in existing recipes.
+2. **Recipe** — *Recettes → Nouvelle recette*: product, loss target, ingredients in g/kg, **default process**. Tick *Salage sous vide* (vacuum curing) and pick the rule: **days per kg**, or **days per cm of thickness + n days** (n = 1 by default), plus an optional **minimum duration**. Drying temperature and humidity are indicative.
+3. **Batch** — *Lots → Nouveau lot*: pick the recipe, the date and the **process** (the recipe's one is suggested; "Aucun" leaves stages free). Enter the weight of **each piece before salting**, and its **thickness** if the recipe cures in days/cm (Enter adds a row). The right-hand panel computes live the total weight, the target, the **quantities to weigh out**, the end of curing and the process stages.
+4. **Stages** — on the batch page:
+   - **with a process**, the next stage is set and its planned end is computed (see *Process*). *Terminer le lot* (finish) is always available, and *Quitter le process* switches the batch back to free stages;
+   - **without a process**, *Passer à l'étape suivante* offers the active stages placed after the current one (order from *Réglages → Étapes*); stages can be **skipped**, not reversed;
+   - the *Étapes* block shows done, current and **planned** stages; *Corriger* edits the dates or notes of a stage already entered;
    - **smoking**: wood blend and duration in hours;
    - **drying**: enter each piece's **pre-drying weight** (recommended);
    - **finish**: enter the final weighing; the batch becomes *Terminé* (done).
 5. **Weighings** — *Tour de cave* lists every piece of the batches in progress: enter today's weights (leave blank what you don't weigh) and save.
-6. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history, photo.
+6. **Log** (*Journal*) — on the batch page, add dated comments throughout the process and afterwards: *Observation*, *Problème* (problem, flagged on the batch card and in the history) or *Dégustation* (tasting) with a **rating out of 5**. Each comment records the stage in progress on its date and can target one piece. They stay editable, even after the batch is finished.
+7. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history, comments, photo.
+8. **QR labels** — *Étiquettes QR* button: a PDF with one label for the batch and one per piece (batch code, piece number, recipe, start date, starting weight, target) and a **QR code** that opens the batch page in Home Assistant.
+
+### Processes and stages
+
+- **Réglages → Étapes**: the list of stages offered. Rename, reorder (*Ordre* column), add your own (e.g. *Bridage*, tying), tick *Pesée* to ask for a weighing when entering it, deactivate the ones you don't use. Built-in stages can't be deleted, nor can a stage already in use (deactivate it).
+- **Réglages → Process**: one process per product, with its stages in order and a **duration rule** for each:
+
+| Rule | Planned end of the stage |
+|---|---|
+| Fixed duration | start + n days |
+| Recipe curing rule | start + curing time of the longest piece (days/kg or days/cm) |
+| Days per kg | start + n days × weight of the heaviest piece (kg) |
+| Until the loss target | date estimated from the load cells' loss rate; otherwise the minimum |
+| No planned duration | none |
+
+  Every rule accepts a **minimum** in days and a **set-point** note (temperature, humidity…). Four example processes are provided (coppa, lonzo, magret, saucisson) with free durations: adjust them to your own practice. Editing a process applies to the next stages of the batches that follow it.
+
+### History
+
+*Historique* lists every batch, in progress and finished: total and drying duration, final loss and **gap to target**, average tasting rating, number of problems and comments. Search (code, recipe, comment text), filters by status, product and recipe, sortable columns. Rows with a problem or a rating ≤ 2 are highlighted. The *Comparaison par recette* table averages the finished batches of each recipe across versions (the versions used are listed).
+
+### Calendar
+
+*Calendrier* shows one month: a row per batch, a bar per stage (solid = done or in progress, hatched = planned from the process; red outline = planned end overdue), and a vertical line for today. Below, the month's **due dates** (planned stage ends, overdue stages, finished batches) and comments. Arrows change month.
+
+### Labels and QR code
+
+- **Réglages → Étiquettes**: label size in mm (50 × 30 by default). One label per page for a roll printer by default; tick *Planche A4* to print on A4 label sheets.
+- The QR code holds the address of the Salaisons panel in Home Assistant followed by `?lot=CODE`: opening it takes the app straight to the batch page. By default the address is the one used to open the app; to scan from outside your home, enter the panel's external address (Nabu Casa or your own domain) in *Adresse ouverte par le QR code*. You must be signed in to Home Assistant to see the page.
 
 ### Photos and products
 
-- Each product comes with an **illustration**. In *Produits* (products), *Mettre ma photo* replaces it with your **default photo**, used by every batch of that product; *Illustration* switches back to the drawing.
+- Each product comes with an **illustration**. In *Réglages → Produits* (products), *Mettre ma photo* replaces it with your **default photo**, used by every batch of that product; *Illustration* switches back to the drawing.
 - On a batch page, *Photo du lot* gives the batch **its own photo** (phones offer the camera); *Retirer* (remove) falls back to the product photo.
 - Photos are downscaled (1600 px) before upload, re-encoded as JPEG and **stripped of metadata** (EXIF, GPS location). Formats: whatever your browser can open (JPEG, PNG, WebP; HEIC depending on the browser).
 - *Produits* also lets you **add a product** (ventrèche, bresaola…) with its **batch code** (1–3 letters, unique): `V-2026-01`.
@@ -161,7 +228,8 @@ Hardware, wiring, ESPHome firmware and calibration: see `esphome/README.md` in t
 | Value | Formula |
 |---|---|
 | Ingredient quantity | dose (g/kg) × total starting weight of the pieces (kg) |
-| Curing time of a piece | max(minimum duration; ⌈weight (kg) × days/kg⌉), at least 1 day |
+| Curing time of a piece (days/kg) | max(minimum duration; ⌈weight (kg) × days/kg⌉), at least 1 day |
+| Curing time of a piece (days/cm) | max(minimum duration; ⌈thickness (cm) × days/cm + n⌉), at least 1 day |
 | End of batch curing | start date + time of the longest piece |
 | Target weight | weight before salting × (1 − target) |
 | Total loss | 1 − latest weight / weight before salting |
@@ -175,7 +243,7 @@ A weighing heavier than the previous one for the same piece is rejected until yo
 
 ### Recipe versions
 
-Editing an **unused** recipe updates it. Editing a recipe **already used** by a batch creates the next version (v2, v3…) and archives the old one, so every batch keeps the exact recipe it was made with. A recipe in use cannot be deleted.
+A recipe is **corrected in place**: *Corriger cette version* updates the current version, including for the batches that use it (the correction date is shown). To keep the old recipe untouched on batches already made, *Enregistrer en v2* creates the next version and archives the old one; new batches use the new version. A recipe in use cannot be deleted.
 
 ### Options
 

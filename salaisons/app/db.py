@@ -134,6 +134,90 @@ MIGRATIONS: list[str] = [
     );
     ALTER TABLE piece ADD COLUMN cellule_depuis TEXT;
     """,
+    # 6 — étapes éditables, process, commentaires, salage jours/cm, épaisseur des pièces, réglages
+    """
+    CREATE TABLE etape_type (
+        code TEXT PRIMARY KEY,
+        libelle TEXT NOT NULL,
+        ordre INTEGER NOT NULL,
+        actif INTEGER NOT NULL DEFAULT 1,
+        pesee INTEGER NOT NULL DEFAULT 0,      -- demander une pesée en entrant dans l'étape
+        systeme INTEGER NOT NULL DEFAULT 0     -- étape fournie : renommable, pas supprimable
+    );
+    INSERT INTO etape_type (code, libelle, ordre, pesee, systeme) VALUES
+        ('salage_sous_vide', 'Salage sous vide', 10, 0, 1),
+        ('preparation', 'Préparation / embossage', 20, 0, 1),
+        ('etuvage', 'Étuvage', 30, 0, 1),
+        ('fumage', 'Fumage', 40, 0, 1),
+        ('seche', 'Sèche', 50, 1, 1),
+        ('homogeneisation', 'Sous vide — homogénéisation', 60, 0, 1);
+    INSERT OR IGNORE INTO etape_type (code, libelle, ordre)
+        SELECT DISTINCT type, type, 100 FROM phase;
+    CREATE TABLE process (
+        id INTEGER PRIMARY KEY,
+        nom TEXT NOT NULL UNIQUE,
+        produit_type_id INTEGER REFERENCES produit_type(id),
+        notes TEXT,
+        actif INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE process_etape (
+        id INTEGER PRIMARY KEY,
+        process_id INTEGER NOT NULL REFERENCES process(id) ON DELETE CASCADE,
+        ordre INTEGER NOT NULL,
+        etape_code TEXT NOT NULL REFERENCES etape_type(code),
+        duree_mode TEXT NOT NULL DEFAULT 'libre',  -- fixe | salage | par_kg | objectif | libre
+        duree_valeur REAL,                          -- jours (fixe) ou jours/kg (par_kg)
+        duree_min REAL,                             -- jours minimum
+        consigne TEXT,
+        UNIQUE (process_id, ordre)
+    );
+    ALTER TABLE lot ADD COLUMN process_id INTEGER REFERENCES process(id);
+    ALTER TABLE phase ADD COLUMN process_ordre INTEGER;
+    ALTER TABLE piece ADD COLUMN epaisseur_cm REAL;
+    ALTER TABLE recette ADD COLUMN salage_mode TEXT NOT NULL DEFAULT 'kg';   -- kg | cm
+    ALTER TABLE recette ADD COLUMN jours_salage_par_cm REAL;
+    ALTER TABLE recette ADD COLUMN salage_ajout_jours REAL;                   -- mode cm : + n jours
+    ALTER TABLE recette ADD COLUMN process_id INTEGER REFERENCES process(id); -- process proposé par défaut
+    ALTER TABLE recette ADD COLUMN modifiee_le TEXT;
+    CREATE TABLE commentaire (
+        id INTEGER PRIMARY KEY,
+        lot_id INTEGER NOT NULL REFERENCES lot(id) ON DELETE CASCADE,
+        piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+        date TEXT NOT NULL,                    -- date de l'observation
+        etape TEXT,                            -- libellé de l'étape en cours à cette date
+        categorie TEXT NOT NULL DEFAULT 'observation',   -- observation | probleme | degustation
+        note INTEGER CHECK (note BETWEEN 1 AND 5),       -- dégustation : note sur 5
+        texte TEXT NOT NULL,
+        cree_le TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        modifie_le TEXT
+    );
+    CREATE INDEX commentaire_lot ON commentaire (lot_id, date);
+    CREATE TABLE reglage (cle TEXT PRIMARY KEY, valeur TEXT);
+    INSERT INTO process (nom, produit_type_id, notes)
+        SELECT 'Coppa', id, 'Exemple à adapter : durées à régler selon tes habitudes.' FROM produit_type WHERE code='coppa';
+    INSERT INTO process (nom, produit_type_id, notes)
+        SELECT 'Lonzo', id, 'Exemple à adapter : durées à régler selon tes habitudes.' FROM produit_type WHERE code='lonzo';
+    INSERT INTO process (nom, produit_type_id, notes)
+        SELECT 'Magret séché', id, 'Exemple à adapter : durées à régler selon tes habitudes.' FROM produit_type WHERE code='magret';
+    INSERT INTO process (nom, produit_type_id, notes)
+        SELECT 'Saucisson', id, 'Exemple à adapter : durées à régler selon tes habitudes.' FROM produit_type WHERE code='saucisson';
+    INSERT INTO process_etape (process_id, ordre, etape_code, duree_mode)
+        SELECT p.id, e.ordre, e.code, e.mode FROM process p JOIN (
+            SELECT 'Coppa' AS nom, 1 AS ordre, 'salage_sous_vide' AS code, 'salage' AS mode
+            UNION ALL SELECT 'Coppa', 2, 'preparation', 'libre'
+            UNION ALL SELECT 'Coppa', 3, 'seche', 'objectif'
+            UNION ALL SELECT 'Coppa', 4, 'homogeneisation', 'libre'
+            UNION ALL SELECT 'Lonzo', 1, 'salage_sous_vide', 'salage'
+            UNION ALL SELECT 'Lonzo', 2, 'preparation', 'libre'
+            UNION ALL SELECT 'Lonzo', 3, 'seche', 'objectif'
+            UNION ALL SELECT 'Lonzo', 4, 'homogeneisation', 'libre'
+            UNION ALL SELECT 'Magret séché', 1, 'salage_sous_vide', 'salage'
+            UNION ALL SELECT 'Magret séché', 2, 'seche', 'objectif'
+            UNION ALL SELECT 'Saucisson', 1, 'preparation', 'libre'
+            UNION ALL SELECT 'Saucisson', 2, 'etuvage', 'libre'
+            UNION ALL SELECT 'Saucisson', 3, 'seche', 'objectif'
+        ) e ON e.nom = p.nom;
+    """,
 ]
 
 

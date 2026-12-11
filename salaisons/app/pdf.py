@@ -10,6 +10,7 @@ PHASES = {
     "fumage": "Fumage", "seche": "Sèche", "homogeneisation": "Sous vide - homogénéisation",
 }
 SOURCES = {"pre_seche": "pré-sèche", "final": "finale", "manuel": "manuelle"}
+CATEGORIES = {"observation": "Observation", "probleme": "Problème", "degustation": "Dégustation"}
 ACCENT = (224, 122, 79)
 GRIS = (110, 100, 92)
 
@@ -36,6 +37,17 @@ def _d(iso) -> str:
         return "-"
     y, m, d = iso[:10].split("-")
     return f"{d}/{m}/{y}"
+
+
+def regle_salage(r: dict) -> str | None:
+    mini = f", minimum {r['salage_min_jours']} j" if r.get("salage_min_jours") else ""
+    if r.get("salage_mode") == "cm" and r.get("jours_salage_par_cm"):
+        aj = r.get("salage_ajout_jours")
+        aj = 1 if aj is None else aj
+        return f"{r['jours_salage_par_cm']:g} j/cm d'épaisseur + {aj:g} j{mini}".replace(".", ",")
+    if r.get("salage_mode") != "cm" and r.get("jours_salage_par_kg"):
+        return f"{r['jours_salage_par_kg']:g} j/kg{mini}".replace(".", ",")
+    return None
 
 
 class _Doc(FPDF):
@@ -91,7 +103,9 @@ def fiche_lot(lot: dict) -> bytes:
     doc.set_font("Helvetica", size=10)
     doc.set_text_color(*GRIS)
     statut = f"terminé le {_d(lot['termine_le'])}" if lot["statut"] == "termine" else \
-        f"en cours : {PHASES.get(lot['phase_courante']['type'], lot['phase_courante']['type'])}" if lot["phase_courante"] else ""
+        f"en cours : {lot['phase_courante'].get('libelle') or PHASES.get(lot['phase_courante']['type'], lot['phase_courante']['type'])}" if lot["phase_courante"] else ""
+    if lot.get("process_nom"):
+        statut += f" - process {lot['process_nom']}"
     doc.multi_cell(tw, 5, _t(f"Recette v{lot['recette_version']} - début le {_d(lot['cree_le'])} - objectif -{lot['objectif_perte_pct']:g} % - {statut}"),
                    new_x="LMARGIN", new_y="NEXT")
     if f:
@@ -128,7 +142,7 @@ def fiche_lot(lot: dict) -> bytes:
         if ph.get("notes"):
             det.append(ph["notes"])
         fin = _d(ph["fin"]) if ph["fin"] else (f"prévu {_d(ph['fin_prevue'])}" if ph["fin_prevue"] else "en cours")
-        rows.append([PHASES.get(ph["type"], ph["type"]), _d(ph["debut"]), fin, " - ".join(det)[:60]])
+        rows.append([ph.get("libelle") or PHASES.get(ph["type"], ph["type"]), _d(ph["debut"]), fin, " - ".join(det)[:60]])
     table(["Étape", "Début", "Fin", "Détails"], rows, [52, 24, 30, w - 106], ["L", "L", "L", "L"])
 
     # Recette
@@ -136,11 +150,11 @@ def fiche_lot(lot: dict) -> bytes:
     table(["Ingrédient", "Dose", "Quantité"],
           [[q["nom"], f"{q['g_par_kg']:g} g/kg", f"{q['quantite_g']:g} g".replace(".", ",")] for q in lot["quantites"]],
           [80, 40, 40], ["L", "R", "R"])
-    if lot.get("jours_salage_par_kg"):
+    regle = regle_salage(lot)
+    if regle:
         doc.set_font("Helvetica", size=9)
         doc.set_text_color(*GRIS)
-        mini = f", minimum {lot['salage_min_jours']} j" if lot.get("salage_min_jours") else ""
-        doc.cell(0, 6, _t(f"Salage sous vide : {lot['jours_salage_par_kg']:g} j/kg{mini}"), new_x="LMARGIN", new_y="NEXT")
+        doc.cell(0, 6, _t(f"Salage sous vide : {regle}"), new_x="LMARGIN", new_y="NEXT")
 
     # Historique des pesées
     pesees = [(p["numero"], x) for p in lot["pieces"] for x in p["pesees"]]
@@ -150,6 +164,22 @@ def fiche_lot(lot: dict) -> bytes:
         table(["Date", "Pièce", "Poids", "Type"],
               [[_d(x["horodatage"]), f"#{n}", _g(x["poids_g"]), "    " + SOURCES.get(x["source"], x["source"])] for n, x in pesees[-60:]],
               [30, 20, 30, 40], ["L", "L", "R", "L"])
+
+    if lot.get("commentaires"):
+        h2("Commentaires")
+        for co in lot["commentaires"]:
+            doc.set_font("Helvetica", "B", 9)
+            doc.set_text_color(*GRIS)
+            tete = [_d(co["date"]), co.get("etape") or "", CATEGORIES.get(co["categorie"], co["categorie"])]
+            if co.get("note"):
+                tete.append(f"{co['note']}/5")
+            if co.get("piece_numero"):
+                tete.append(f"pièce #{co['piece_numero']}")
+            doc.multi_cell(0, 5, _t(" - ".join(t for t in tete if t)), new_x="LMARGIN", new_y="NEXT")
+            doc.set_font("Helvetica", size=10)
+            doc.set_text_color(0)
+            doc.multi_cell(0, 5, _t(co["texte"]), new_x="LMARGIN", new_y="NEXT")
+            doc.ln(1)
 
     if lot.get("notes"):
         h2("Notes")

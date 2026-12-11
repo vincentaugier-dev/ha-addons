@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 import asyncio
 
-from . import collecte, config, db, ha, pdf, photos
+from . import collecte, config, db, etapes, ha, pdf, photos
 
 router = APIRouter(prefix="/api")
 
@@ -195,12 +195,17 @@ class RecetteIn(BaseModel):
     produit_type_id: int
     nom: str = Field(min_length=1, max_length=80)
     objectif_perte_pct: float = Field(gt=0, lt=80)
+    salage_mode: str = Field(default="kg", pattern="^(kg|cm)$")
     jours_salage_par_kg: float | None = Field(default=None, gt=0, le=60)
+    jours_salage_par_cm: float | None = Field(default=None, gt=0, le=30)
+    salage_ajout_jours: float | None = Field(default=None, ge=0, le=30)
+    process_id: int | None = None
     seche_temp_c: float | None = Field(default=None, ge=0, le=30)
     seche_hr_pct: float | None = Field(default=None, ge=30, le=100)
     salage_min_jours: int | None = Field(default=None, ge=1, le=90)
     notes: str | None = None
     ingredients: list[LigneIn] = []
+    nouvelle_version: bool = False     # recette déjà utilisée : True crée la version suivante, False corrige celle-ci
 
 
 def _recette(c, rid: int) -> dict:
@@ -253,39 +258,44 @@ def create_recette(body: RecetteIn) -> dict:
         if c.execute("SELECT 1 FROM recette WHERE nom=?", (body.nom.strip(),)).fetchone():
             raise HTTPException(409, "Une recette porte déjà ce nom")
         try:
-            rid = c.execute("""
-                INSERT INTO recette (produit_type_id, nom, version, objectif_perte_pct, jours_salage_par_kg,
-                                     seche_temp_c, seche_hr_pct, salage_min_jours, notes)
-                VALUES (?,?,1,?,?,?,?,?,?)""",
-                (body.produit_type_id, body.nom.strip(), body.objectif_perte_pct, body.jours_salage_par_kg,
-                 body.seche_temp_c, body.seche_hr_pct, body.salage_min_jours, body.notes)).lastrowid
+            rid = c.execute(f"INSERT INTO recette (nom, version, {', '.join(CHAMPS_RECETTE)}) "
+                            f"VALUES (?, 1, {', '.join('?' * len(CHAMPS_RECETTE))})",
+                            (body.nom.strip(), *_valeurs(body))).lastrowid
         except sqlite3.IntegrityError:
-            raise HTTPException(422, "Type de produit inconnu")
+            raise HTTPException(422, "Type de produit ou process inconnu")
         _write_lignes(c, rid, body.ingredients)
         return _recette(c, rid)
 
 
+CHAMPS_RECETTE = ("produit_type_id", "objectif_perte_pct", "salage_mode", "jours_salage_par_kg", "jours_salage_par_cm",
+                  "salage_ajout_jours", "salage_min_jours", "process_id", "seche_temp_c", "seche_hr_pct", "notes")
+
+
+def _valeurs(body: RecetteIn) -> tuple:
+    return tuple(getattr(body, k) for k in CHAMPS_RECETTE)
+
+
 @router.put("/recettes/{rid}")
 def update_recette(rid: int, body: RecetteIn) -> dict:
-    """Recette déjà utilisée par un lot : on crée une nouvelle version et on archive l'ancienne,
-    pour que chaque lot garde la recette exacte avec laquelle il a été fait."""
+    """Par défaut la recette est corrigée sur place (les lots qui l'utilisent voient la correction).
+    Avec nouvelle_version, on crée la version suivante et on archive celle-ci : les lots déjà faits
+    gardent la recette exacte avec laquelle ils ont été faits."""
     with db.connect() as c:
         old = _recette(c, rid)
         if old["archivee"]:
             raise HTTPException(409, "Version archivée : modifier la dernière version")
-        vals = (body.produit_type_id, body.objectif_perte_pct, body.jours_salage_par_kg,
-                body.seche_temp_c, body.seche_hr_pct, body.salage_min_jours, body.notes)
-        if old["nb_lots"]:
-            new_id = c.execute("""
-                INSERT INTO recette (produit_type_id, nom, version, objectif_perte_pct, jours_salage_par_kg,
-                                     seche_temp_c, seche_hr_pct, salage_min_jours, notes)
-                VALUES (?,?,?,?,?,?,?,?,?)""",
-                (vals[0], old["nom"], old["version"] + 1, *vals[1:])).lastrowid
-            c.execute("UPDATE recette SET archivee=1 WHERE id=?", (rid,))
-            rid = new_id
-        else:
-            c.execute("""UPDATE recette SET produit_type_id=?, objectif_perte_pct=?, jours_salage_par_kg=?,
-                         seche_temp_c=?, seche_hr_pct=?, salage_min_jours=?, notes=? WHERE id=?""", (*vals, rid))
+        try:
+            if old["nb_lots"] and body.nouvelle_version:
+                new_id = c.execute(f"INSERT INTO recette (nom, version, {', '.join(CHAMPS_RECETTE)}) "
+                                   f"VALUES (?, ?, {', '.join('?' * len(CHAMPS_RECETTE))})",
+                                   (old["nom"], old["version"] + 1, *_valeurs(body))).lastrowid
+                c.execute("UPDATE recette SET archivee=1 WHERE id=?", (rid,))
+                rid = new_id
+            else:
+                c.execute(f"UPDATE recette SET {', '.join(k + '=?' for k in CHAMPS_RECETTE)}, modifiee_le=datetime('now', 'localtime') WHERE id=?",
+                          (*_valeurs(body), rid))
+        except sqlite3.IntegrityError:
+            raise HTTPException(422, "Type de produit ou process inconnu")
         _write_lignes(c, rid, body.ingredients)
         return _recette(c, rid)
 
@@ -300,15 +310,17 @@ def delete_recette(rid: int) -> None:
 
 # ---------- lots ----------
 
+class PieceIn(BaseModel):
+    poids_g: float                                   # poids de départ, avant salage
+    epaisseur_cm: float | None = Field(default=None, gt=0, le=40)
+
+
 class LotIn(BaseModel):
     recette_id: int
     debut: date
-    pieces: list[float] = Field(min_length=1, max_length=60)   # poids de départ en g, avant salage
+    pieces: list[PieceIn | float] = Field(min_length=1, max_length=60)   # float : poids seul (ancien format)
+    process_id: int | None = None                    # None : étapes au choix (mode libre)
     notes: str | None = None
-
-
-def jours_salage(poids_g: float, jours_par_kg: float, min_jours: int | None = None) -> int:
-    return max(min_jours or 1, math.ceil(poids_g / 1000 * jours_par_kg))
 
 
 def quantites(recette: dict, total_g: float) -> list[dict]:
@@ -319,28 +331,59 @@ def quantites(recette: dict, total_g: float) -> list[dict]:
 def _lot(c, lid: int) -> dict:
     r = c.execute("""
         SELECT l.*, r.nom AS recette_nom, r.version AS recette_version, r.objectif_perte_pct,
-               r.jours_salage_par_kg, r.salage_min_jours, t.code AS type_code, t.libelle AS type_libelle,
-               t.photo_defaut AS photo_type
+               r.salage_mode, r.jours_salage_par_kg, r.jours_salage_par_cm, r.salage_ajout_jours, r.salage_min_jours,
+               t.code AS type_code, t.libelle AS type_libelle, t.photo_defaut AS photo_type, pr.nom AS process_nom
         FROM lot l JOIN recette r ON r.id = l.recette_id JOIN produit_type t ON t.id = r.produit_type_id
+        LEFT JOIN process pr ON pr.id = l.process_id
         WHERE l.id=?""", (lid,)).fetchone()
     if not r:
         raise HTTPException(404, "Lot introuvable")
     out = dict(r)
     out["pieces"] = rows(c.execute("SELECT * FROM piece WHERE lot_id=? ORDER BY numero", (lid,)))
     out["phases"] = rows(c.execute("SELECT * FROM phase WHERE lot_id=? ORDER BY debut, id", (lid,)))
+    lib = etapes.libelles(c)
+    for ph in out["phases"]:
+        ph["libelle"] = lib.get(ph["type"], ph["type"])
     total = sum(p["poids_depart_g"] for p in out["pieces"])
     out["poids_total_g"] = total
     out["quantites"] = quantites(_recette(c, out["recette_id"]), total)
-    if out["jours_salage_par_kg"]:
-        for p in out["pieces"]:
-            p["jours_salage"] = jours_salage(p["poids_depart_g"], out["jours_salage_par_kg"], out["salage_min_jours"])
+    out["salage"] = etapes.a_salage(out)
+    for p in out["pieces"]:
+        p["jours_salage"] = etapes.jours_salage(out, p["poids_depart_g"], p["epaisseur_cm"]) if out["salage"] else None
     for p in out["pieces"]:
         _piece_stats(c, p, out["objectif_perte_pct"])
     _estimations(out)
     out["image"] = image(out["type_code"], out["photo_type"], out["photo"])
     out["phase_courante"] = next((p for p in reversed(out["phases"]) if not p["fin"]), None)
-    out["etapes_suivantes"] = etapes_suivantes(out["phase_courante"]) if out["statut"] != "termine" else []
+    process = etapes.get_process(c, out["process_id"]) if out["process_id"] else None
+    out["process"] = process
+    out["etapes_suivantes"] = _suivantes(c, out, process) if out["statut"] != "termine" else []
+    out["plan"] = etapes.plan(c, out, process)
+    out["commentaires"] = rows(c.execute("""SELECT co.*, pi.numero AS piece_numero FROM commentaire co
+                                            LEFT JOIN piece pi ON pi.id = co.piece_id
+                                            WHERE co.lot_id=? ORDER BY co.date, co.id""", (lid,)))
     return out
+
+
+def _etape_process(lot: dict, process: dict | None) -> dict | None:
+    """Prochaine étape imposée par le process du lot (None : process terminé ou pas de process)."""
+    if not process:
+        return None
+    cur = lot["phase_courante"]
+    ordre = cur.get("process_ordre") if cur else None
+    if ordre is None:
+        return None
+    return next((e for e in process["etapes"] if e["ordre"] > ordre), None)
+
+
+def _suivantes(c, lot: dict, process: dict | None) -> list[str]:
+    cur = lot["phase_courante"]
+    if not cur:
+        return []
+    if process and cur.get("process_ordre") is not None:
+        st = _etape_process(lot, process)
+        return [st["etape_code"], "termine"] if st else ["termine"]
+    return [e for e in etapes.suivantes_libres(c, cur["type"]) if e != cur["type"]]
 
 
 def _vitesse(c, p: dict) -> None:
@@ -422,7 +465,8 @@ def get_lot(lid: int) -> dict:
 
 @router.post("/lots", status_code=201)
 def create_lot(body: LotIn) -> dict:
-    if any(p <= 0 or p > 20000 for p in body.pieces):
+    pieces = [p if isinstance(p, PieceIn) else PieceIn(poids_g=p) for p in body.pieces]
+    if any(p.poids_g <= 0 or p.poids_g > 20000 for p in pieces):
         raise HTTPException(422, "Poids de pièce hors plage (0–20 kg)")
     with db.connect() as c:
         rec = _recette(c, body.recette_id)
@@ -432,14 +476,23 @@ def create_lot(body: LotIn) -> dict:
         prefix = f"{pre or 'X'}-{body.debut.year}-"
         n = c.execute("SELECT COUNT(*) FROM lot WHERE code LIKE ?", (prefix + "%",)).fetchone()[0]
         code = f"{prefix}{n + 1:02d}"
-        lid = c.execute("INSERT INTO lot (code, recette_id, cree_le, statut, notes) VALUES (?,?,?,?,?)",
-                        (code, rec["id"], body.debut.isoformat(), "en_cours", body.notes)).lastrowid
-        c.executemany("INSERT INTO piece (lot_id, numero, poids_depart_g) VALUES (?,?,?)",
-                      [(lid, i + 1, p) for i, p in enumerate(body.pieces)])
-        if rec["jours_salage_par_kg"]:
-            j = max(jours_salage(p, rec["jours_salage_par_kg"], rec["salage_min_jours"]) for p in body.pieces)
+        process = etapes.get_process(c, body.process_id) if body.process_id else None
+        lid = c.execute("INSERT INTO lot (code, recette_id, cree_le, statut, notes, process_id) VALUES (?,?,?,?,?,?)",
+                        (code, rec["id"], body.debut.isoformat(), "en_cours", body.notes, body.process_id)).lastrowid
+        c.executemany("INSERT INTO piece (lot_id, numero, poids_depart_g, epaisseur_cm) VALUES (?,?,?,?)",
+                      [(lid, i + 1, p.poids_g, p.epaisseur_cm) for i, p in enumerate(pieces)])
+        pdicts = [{"poids_depart_g": p.poids_g, "epaisseur_cm": p.epaisseur_cm} for p in pieces]
+        if process:
+            st = process["etapes"][0]
+            j = etapes.duree_etape(st, rec, pdicts)
+            c.execute("INSERT INTO phase (lot_id, type, debut, fin_prevue, process_ordre) VALUES (?,?,?,?,?)",
+                      (lid, st["etape_code"], body.debut.isoformat(),
+                       (body.debut + timedelta(days=j)).isoformat() if j is not None else None, st["ordre"]))
+        elif etapes.a_salage(rec):
+            js = [x for x in (etapes.jours_salage(rec, p["poids_depart_g"], p["epaisseur_cm"]) for p in pdicts) if x is not None]
             c.execute("INSERT INTO phase (lot_id, type, debut, fin_prevue) VALUES (?,?,?,?)",
-                      (lid, "salage_sous_vide", body.debut.isoformat(), (body.debut + timedelta(days=j)).isoformat()))
+                      (lid, "salage_sous_vide", body.debut.isoformat(),
+                       (body.debut + timedelta(days=max(js))).isoformat() if js else None))
         else:
             c.execute("INSERT INTO phase (lot_id, type, debut) VALUES (?,?,?)",
                       (lid, "preparation", body.debut.isoformat()))
@@ -448,15 +501,7 @@ def create_lot(body: LotIn) -> dict:
 
 # ---------- étapes ----------
 
-ETAPES = ["salage_sous_vide", "preparation", "etuvage", "fumage", "seche", "homogeneisation"]
 SOURCE_ETAPE = {"seche": "pre_seche", "termine": "final"}
-
-
-def etapes_suivantes(courante: dict | None) -> list[str]:
-    if not courante:
-        return []
-    i = ETAPES.index(courante["type"]) if courante["type"] in ETAPES else -1
-    return ETAPES[i + 1:] + ["termine"]
 
 
 def _ts(d: date) -> str:
@@ -527,10 +572,59 @@ def passer_etape(lid: int, body: EtapeIn) -> dict:
             c.execute("UPDATE lot SET statut='termine', termine_le=? WHERE id=?", (body.date.isoformat(), lid))
             c.execute("UPDATE piece SET cellule=NULL WHERE lot_id=?", (lid,))
         else:
-            c.execute("INSERT INTO phase (lot_id, type, debut, bois, duree_h, notes) VALUES (?,?,?,?,?,?)",
-                      (lid, body.type, body.date.isoformat(), body.bois if body.type == "fumage" else None,
-                       body.duree_h if body.type == "fumage" else None, body.notes))
+            st = _etape_process(lot, lot["process"]) if cur.get("process_ordre") is not None else None
+            if st:
+                j = etapes.duree_etape(st, lot, lot["pieces"])
+            elif body.type == "salage_sous_vide" and lot["salage"]:
+                js = [p["jours_salage"] for p in lot["pieces"] if p["jours_salage"]]
+                j = max(js) if js else None
+            else:
+                j = None
+            c.execute("""INSERT INTO phase (lot_id, type, debut, fin_prevue, bois, duree_h, notes, process_ordre)
+                         VALUES (?,?,?,?,?,?,?,?)""",
+                      (lid, body.type, body.date.isoformat(), (body.date + timedelta(days=j)).isoformat() if j is not None else None,
+                       body.bois if body.type == "fumage" else None, body.duree_h if body.type == "fumage" else None,
+                       body.notes, st["ordre"] if st else None))
         return _lot(c, lid)
+
+
+class LotProcessIn(BaseModel):
+    process_id: int | None = None
+
+
+@router.put("/lots/{lid}/process")
+def changer_process(lid: int, body: LotProcessIn) -> dict:
+    """process_id None : le lot quitte son process, les étapes suivantes se choisissent librement."""
+    with db.connect() as c:
+        lot = _lot(c, lid)
+        if body.process_id is not None:
+            raise HTTPException(422, "Seule la sortie du process est possible sur un lot commencé")
+        c.execute("UPDATE lot SET process_id=NULL WHERE id=?", (lid,))
+        if lot["phase_courante"]:
+            c.execute("UPDATE phase SET process_ordre=NULL WHERE lot_id=?", (lid,))
+        return _lot(c, lid)
+
+
+class PhaseIn(BaseModel):
+    debut: Date
+    fin: Date | None = None
+    fin_prevue: Date | None = None
+    notes: str | None = None
+
+
+@router.put("/phases/{phid}")
+def corriger_phase(phid: int, body: PhaseIn) -> dict:
+    """Corriger les dates ou les notes d'une étape déjà saisie."""
+    with db.connect() as c:
+        ph = c.execute("SELECT * FROM phase WHERE id=?", (phid,)).fetchone()
+        if not ph:
+            raise HTTPException(404, "Étape introuvable")
+        if body.fin and body.fin < body.debut:
+            raise HTTPException(422, "Fin avant le début")
+        c.execute("UPDATE phase SET debut=?, fin=?, fin_prevue=?, notes=? WHERE id=?",
+                  (body.debut.isoformat(), body.fin.isoformat() if ph["fin"] and body.fin else ph["fin"],
+                   body.fin_prevue.isoformat() if body.fin_prevue else None, body.notes, phid))
+        return _lot(c, ph["lot_id"])
 
 
 # ---------- pesées (tour de cave) ----------

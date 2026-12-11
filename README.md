@@ -18,13 +18,18 @@ L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre
 ## Fonctionnalités
 
 - **Catalogue d'ingrédients** par catégorie (sel, sucre, épice, aromate, ferment), avec une **dose maximale** facultative : une recette qui la dépasse est signalée.
-- **Recettes** : ingrédients en g/kg, objectif de perte, salage sous vide en **jours par kg** avec une **durée minimale**, consignes de sèche. Modifier une recette déjà utilisée crée une **nouvelle version** : chaque lot garde la recette exacte avec laquelle il a été fait.
+- **Recettes** : ingrédients en g/kg, objectif de perte, salage sous vide en **jours par kg** ou en **jours par cm d'épaisseur + n jours**, avec une **durée minimale**, consignes de sèche. Une recette se **corrige sur place**, ou passe en **nouvelle version** au choix pour que les lots déjà faits gardent l'ancienne.
 - **Lots** saisis **pièce par pièce** (poids avant salage). Les quantités d'ingrédients, la durée de salage de chaque pièce et la date de sortie sont calculées à la saisie.
-- **Étapes** : salage sous vide → préparation / embossage → étuvage → fumage (bois, durée) → sèche → homogénéisation sous vide → terminé. Les étapes facultatives se sautent.
+- **Étapes** : liste éditable (salage sous vide, préparation, étuvage, fumage, sèche, homogénéisation… plus les vôtres).
+- **Process** par produit : les étapes dans l'ordre avec leur règle de durée (fixe, règle de salage, jours/kg, jusqu'à l'objectif de perte). L'étape suivante est imposée et sa date prévue calculée.
+- **Journal** de chaque lot : observations, problèmes et dégustations notées sur 5, tout au long du process et après.
+- **Historique** des lots avec perte finale, écart à l'objectif, notes de dégustation et problèmes, et **comparaison par recette**.
+- **Calendrier** mensuel des étapes faites, en cours et prévues de tous les lots.
+- **Étiquettes QR** (lot et pièces) en PDF, pour imprimante à rouleau ou planche A4 : le QR code ouvre la fiche du lot.
 - **Pesée pré-sèche** au passage en sèche : l'app affiche la **perte totale** (depuis le poids avant salage) et la **perte en sèche**.
 - **Tour de cave** : un seul écran pour saisir les pesées de toutes les pièces en cours.
 - **Contrôle « poids en hausse »** : une pesée plus lourde que la précédente demande une confirmation (erreur de saisie ou capteur qui dérive).
-- **Fiche PDF** par lot : pièces, étapes, quantités, historique des pesées, photo.
+- **Fiche PDF** par lot : pièces, étapes, quantités, historique des pesées, commentaires, photo.
 - **Photos** : une illustration par produit, remplaçable par votre photo par défaut ; une photo propre à chaque lot, prise directement avec le téléphone. Les métadonnées (dont la position GPS) sont supprimées à l'enregistrement.
 - **Produits personnalisés** (ventrèche, bresaola…) avec leur code de lot.
 - **Cellules de charge** (ESP32 + HX711, firmware ESPHome fourni) : une pièce témoin par cellule, pesée automatique, perte estimée pour les autres pièces du lot, **courbe de perte**, vitesse et date estimée d'atteinte de l'objectif, entités Home Assistant pour l'écran du séchoir et les automatisations.

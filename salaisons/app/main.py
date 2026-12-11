@@ -16,6 +16,8 @@ import asyncio
 
 from . import collecte, db
 from .api import router
+from .etapes import router as router_etapes
+from .suivi import router as router_suivi
 
 log = logging.getLogger("salaisons")
 STATIC = Path(__file__).parent / "static"
@@ -34,6 +36,8 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Salaisons", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(router)
+app.include_router(router_etapes)
+app.include_router(router_suivi)
 
 
 @app.get("/api/health")

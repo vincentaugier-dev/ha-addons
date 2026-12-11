@@ -20,13 +20,18 @@ The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar an
 ## Features
 
 - **Ingredient catalogue** by category (salt, sugar, spice, aromatic, starter culture), with an optional **maximum dose**: any recipe exceeding it is flagged.
-- **Recipes**: ingredients in g/kg, weight-loss target, vacuum curing time in **days per kg** with a **minimum duration**, drying set-points. Editing a recipe that is already used by a batch creates a **new version**, so every batch keeps the exact recipe it was made with.
+- **Recipes**: ingredients in g/kg, weight-loss target, vacuum curing time in **days per kg** or **days per cm of thickness + n days**, with a **minimum duration**, drying set-points. A recipe is **corrected in place**, or saved as a **new version** if you want past batches to keep the old one.
 - **Batches** entered **piece by piece** (weight before salting). Ingredient quantities, curing time per piece and release date are computed as you type.
-- **Stages**: vacuum curing → preparation / casing → fermentation → smoking (wood, duration) → drying → vacuum equalisation → done. Optional stages can be skipped.
+- **Stages**: editable list (vacuum curing, preparation, fermentation, smoking, drying, equalisation… plus your own).
+- **Processes** per product: stages in order with a duration rule (fixed, recipe curing rule, days/kg, until the loss target). The next stage is set and its planned date computed.
+- **Log** for each batch: observations, problems and tastings rated out of 5, throughout the process and afterwards.
+- **Batch history** with final loss, gap to target, tasting ratings and problems, plus a **per-recipe comparison**.
+- Monthly **calendar** of done, current and planned stages for every batch.
+- **QR labels** (batch and pieces) as PDF, for roll printers or A4 sheets: the QR code opens the batch page.
 - **Pre-drying weighing** when moving to drying: the app shows both **total loss** (from the weight before salting) and **loss during drying**.
 - **Cellar round** (*Tour de cave*): one screen to record the weighings of every piece in progress.
 - **"Weight increase" check**: a weighing heavier than the previous one must be confirmed (typing error or drifting sensor).
-- **PDF sheet** per batch: pieces, stages, quantities, weighing history, photo.
+- **PDF sheet** per batch: pieces, stages, quantities, weighing history, comments, photo.
 - **Photos**: a built-in illustration per product, replaceable by your own default photo; a photo for each batch, taken straight from the phone. Metadata (including GPS location) is stripped on save.
 - **Custom products** (ventrèche, bresaola…) with their batch code letter.
 - **Load cells** (ESP32 + HX711, ESPHome firmware included): one reference piece per cell, automatic weighing, estimated loss for the rest of the batch, **weight-loss curve**, loss rate and estimated date for reaching the target, Home Assistant entities for the dryer display and automations.

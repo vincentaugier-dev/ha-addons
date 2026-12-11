@@ -87,6 +87,26 @@ const PHASES = {
   etuvage: "Étuvage", fumage: "Fumage", seche: "Sèche", homogeneisation: "Sous vide — homogénéisation", termine: "Terminé",
 };
 const fmtP = p => p == null ? "—" : `${fmtN(p)} %`;
+let ETAPES = [];
+/* Libellés des étapes : liste éditable côté serveur (écran Réglages → Étapes). */
+async function chargerEtapes() {
+  try { ETAPES = await api("etapes"); for (const t of ETAPES) PHASES[t.code] = t.libelle; } catch { /* libellés par défaut */ }
+}
+const CAT_COM = { observation: "Observation", probleme: "Problème", degustation: "Dégustation" };
+const etoiles = n => "★".repeat(n) + "☆".repeat(5 - n);
+const MODES_DUREE = { fixe: "Durée fixe (jours)", salage: "Règle de salage de la recette", par_kg: "Jours par kg (pièce la plus lourde)", objectif: "Jusqu'à l'objectif de perte", libre: "Pas de durée prévue" };
+function regleSalage(r) {
+  const mini = r.salage_min_jours ? ` · min ${r.salage_min_jours} j` : "";
+  if (r.salage_mode === "cm" && r.jours_salage_par_cm) return `${fmtN(r.jours_salage_par_cm)} j/cm + ${fmtN(r.salage_ajout_jours ?? 1)} j${mini}`;
+  if (r.salage_mode !== "cm" && r.jours_salage_par_kg) return `${fmtN(r.jours_salage_par_kg)} j/kg${mini}`;
+  return null;
+}
+function joursSalage(r, poids, ep) {
+  const mini = r.salage_min_jours || 1;
+  if (r.salage_mode === "cm") { if (!r.jours_salage_par_cm || !ep) return null; return Math.max(mini, Math.ceil(r.jours_salage_par_cm * ep + (r.salage_ajout_jours ?? 1) - 1e-9)); }
+  if (!r.jours_salage_par_kg) return null;
+  return Math.max(mini, Math.ceil(poids / 1000 * r.jours_salage_par_kg - 1e-9));
+}
 
 /* Appel qui peut être refusé pour « poids en hausse » : on montre les pièces concernées et on renvoie avec force. */
 async function avecControleHausse(call) {
@@ -105,13 +125,15 @@ const CATS = { sel: "Sel", sucre: "Sucre", epice: "Épice", aromate: "Aromate", 
 // ---------- vues ----------
 
 async function viewLots() {
-  const lots = await api("lots");
+  const tous = await api("lots");
+  const lots = tous.filter(l => l.statut !== "termine"), finis = tous.length - lots.length;
   return [
     h("div", { class: "head" },
-      h("div", {}, h("h1", {}, "Lots"), h("div", { class: "sub" }, `${lots.length} lot${lots.length > 1 ? "s" : ""}`)),
+      h("div", {}, h("h1", {}, "Lots en cours"), h("div", { class: "sub" }, `${lots.length} lot${lots.length > 1 ? "s" : ""} en cours`,
+        finis ? [" · ", h("a", { href: "#/historique" }, `${finis} terminé${finis > 1 ? "s" : ""} dans l'historique`)] : null)),
       h("a", { class: "btn pri", href: "#/lots/nouveau" }, "Nouveau lot")),
     lots.length ? h("div", { class: "grid" }, lots.map(lotCard))
-      : h("div", { class: "empty" }, "Aucun lot. Crée d'abord une recette, puis un lot."),
+      : h("div", { class: "empty" }, tous.length ? "Aucun lot en cours." : "Aucun lot. Crée d'abord une recette, puis un lot."),
   ];
 }
 
@@ -124,7 +146,8 @@ function lotCard(l) {
   }
   return h("a", { class: "card has-img", href: `#/lots/${l.id}` },
     img(l.image.thumb, "", "card-img"),
-    h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code)),
+    h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code),
+      l.commentaires.some(c => c.categorie === "probleme") ? h("span", { class: "pill warn" }, "problème signalé") : null),
     h("div", { class: "t" }, `${l.recette_nom}`),
     h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)} · v${l.recette_version}`),
     h("div", { class: "row" }, h("span", {}, ph ? PHASES[ph.type] || ph.type : "Terminé"), fin, perteMoy(l) != null ? h("span", { class: "pill" }, `−${fmtN(perteMoy(l))} %`) : null));
@@ -155,7 +178,8 @@ async function viewLot(id) {
       return h("option", { value: n, selected: p.cellule === n, disabled: pris }, pris ? `${n} · ${o.lot} #${o.numero}` : `${n}`); }));
   const ph = l.phase_courante;
   const enSalage = ph && ph.type === "salage_sous_vide";
-  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
+  const enCm = l.salage_mode === "cm" && l.salage;
+  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enCm ? [["Épaisseur", 1]] : []), ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
   async function changerPhoto() {
     try { if (await envoyerPhoto(`lots/${l.id}/photo`)) route(); } catch (e) { toast(e.message, true); }
   }
@@ -174,8 +198,10 @@ async function viewLot(id) {
         h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`),
           l.statut === "termine" ? h("span", { class: "pill acc" }, `Terminé le ${fmtD(l.termine_le)}`) : null),
         h("h1", {}, l.recette_nom),
-        h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `Recette v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} %`)),
+        h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `Recette v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} % · `,
+          l.process_nom ? h("a", { href: `#/process/${l.process_id}` }, `process ${l.process_nom}`) : "étapes libres")),
       h("div", { class: "row" },
+        h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener" }, "Étiquettes QR"),
         h("a", { class: "btn", href: `api/lots/${l.id}/pdf`, download: `lot-${l.code}.pdf` }, "Fiche PDF"),
         h("a", { class: "btn", href: "#/" }, "Retour"))),
     h("div", { class: "split" },
@@ -186,7 +212,9 @@ async function viewLot(id) {
             h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c[1] ? "num" : null }, c[0])))),
             h("tbody", {}, l.pieces.map(p => h("tr", {},
               h("td", {}, p.numero), enCours ? h("td", {}, selCellule(p)) : null, h("td", { class: "num" }, fmtG(p.poids_depart_g)),
-              enSalage ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(l.cree_le.slice(0, 10), p.jours_salage)))] : null,
+              enCm ? h("td", { class: "num" }, p.epaisseur_cm ? `${fmtN(p.epaisseur_cm)} cm` : "—") : null,
+              enSalage ? (p.jours_salage ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(ph.debut.slice(0, 10), p.jours_salage)))]
+                : [h("td", { class: "num muted" }, "épaisseur ?"), h("td", { class: "num" }, "—")]) : null,
               h("td", { class: "num" }, p.poids_pre_seche_g ? fmtG(p.poids_pre_seche_g) : "—"),
               h("td", { class: "num" }, p.dernier_poids_g ? [(p.estime ? "≈ " : "") + fmtG(p.dernier_poids_g), h("div", { class: "sub" }, sourceLabel(p))] : "—"),
               h("td", { class: "num" }, h("strong", {}, fmtP(p.perte_pct))),
@@ -194,15 +222,9 @@ async function viewLot(id) {
               h("td", { class: "num" }, fmtG(p.cible_g))))))),
         cb && (cb.series.length || cb.pesees.length > 1) ? h("section", { class: "panel" }, h("h2", {}, "Courbe de perte"), courbeSVG(cb), legende(cb)) : null,
         l.etapes_suivantes.length ? etapeForm(l) : null,
-        h("section", { class: "panel" },
-          h("h2", {}, "Étapes"),
-          l.phases.map(p => h("div", { class: "row" },
-            h("strong", {}, PHASES[p.type] || p.type),
-            h("span", { class: "sub" }, `${fmtD(p.debut)} → ${p.fin ? fmtD(p.fin) : p.fin_prevue ? `prévu ${fmtD(p.fin_prevue)}` : "en cours"}`),
-            p.bois ? h("span", { class: "pill" }, p.bois) : null,
-            p.duree_h ? h("span", { class: "pill" }, `${fmtN(p.duree_h)} h`) : null,
-            p.notes ? h("span", { class: "sub" }, p.notes) : null))),
-        l.notes ? h("section", { class: "panel" }, h("h2", {}, "Notes"), h("div", { style: "white-space:pre-line" }, l.notes)) : null),
+        planPanel(l),
+        commentairesPanel(l),
+        l.notes ? h("section", { class: "panel" }, h("h2", {}, "Notes de création"), h("div", { style: "white-space:pre-line" }, l.notes)) : null),
       h("aside", { class: "side" },
         h("section", { class: "panel" },
           h("div", { class: "sub" }, "Poids total de départ"), h("div", { class: "big" }, fmtG(l.poids_total_g)),
@@ -212,6 +234,94 @@ async function viewLot(id) {
           ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${(PHASES[ph.type] || ph.type).toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
         quantitesPanel(l.quantites, l.poids_total_g))),
   ];
+}
+
+/* Étapes faites, en cours et à venir (prévisions du process), avec correction des dates. */
+function planPanel(l) {
+  const box = h("div", { class: "plan" });
+  function ligne(p) {
+    const ph = p.phase_id ? l.phases.find(x => x.id === p.phase_id) : null;
+    const etat = { fait: "✓", en_cours: "●", a_venir: "○" }[p.statut];
+    const dates = p.debut ? `${fmtD(p.debut)} → ${p.fin ? (p.prevu ? `${p.statut === "a_venir" ? "" : "prévu "}${fmtD(p.fin)}` : fmtD(p.fin)) : (p.statut === "en_cours" ? "en cours" : "?")}` : "date à venir";
+    const row = h("div", { class: "plan-row " + p.statut },
+      h("span", { class: "plan-dot", "aria-hidden": "true" }, etat),
+      h("div", { style: "flex:1;min-width:0" },
+        h("div", { class: "row", style: "gap:8px" }, h("strong", {}, p.libelle), h("span", { class: "sub" }, dates),
+          p.statut === "a_venir" ? h("span", { class: "pill" }, "prévision") : null,
+          ph && ph.bois ? h("span", { class: "pill" }, ph.bois) : null, ph && ph.duree_h ? h("span", { class: "pill" }, `${fmtN(ph.duree_h)} h`) : null),
+        ph && ph.notes ? h("div", { class: "sub" }, ph.notes) : null,
+        p.consigne ? h("div", { class: "sub" }, p.consigne) : null),
+      ph ? h("button", { type: "button", class: "btn sm", onclick: () => row.replaceWith(edition(ph, row)) }, "Corriger") : null);
+    return row;
+  }
+  function edition(ph, row) {
+    const f = h("form", { class: "plan-edit", onsubmit: async e => {
+      e.preventDefault();
+      const body = { debut: f.debut.value, fin: f.fin ? f.fin.value || null : null, fin_prevue: f.prevue ? f.prevue.value || null : ph.fin_prevue, notes: f.notes.value || null };
+      try { await api(`phases/${ph.id}`, { method: "PUT", body }); toast("Étape corrigée"); route(); } catch (err) { toast(err.message, true); }
+    } },
+      h("strong", {}, ph.libelle),
+      h("div", { class: "fields" },
+        h("label", {}, "Début", h("input", { type: "date", name: "debut", value: ph.debut.slice(0, 10), required: true })),
+        ph.fin ? h("label", {}, "Fin", h("input", { type: "date", name: "fin", value: ph.fin.slice(0, 10) }))
+          : h("label", {}, "Fin prévue", h("input", { type: "date", name: "prevue", value: ph.fin_prevue ? ph.fin_prevue.slice(0, 10) : "" })),
+        h("label", {}, "Notes", h("input", { name: "notes", value: ph.notes || "" }))),
+      h("div", { class: "row" }, h("button", { class: "btn sm pri", type: "submit" }, "Enregistrer"),
+        h("button", { class: "btn sm", type: "button", onclick: () => f.replaceWith(row) }, "Annuler")));
+    return f;
+  }
+  box.append(...l.plan.map(ligne));
+  if (l.statut === "termine") box.append(h("div", { class: "plan-row fait" }, h("span", { class: "plan-dot" }, "✓"), h("strong", {}, `Terminé le ${fmtD(l.termine_le)}`)));
+  return h("section", { class: "panel" }, h("h2", {}, "Étapes"), box);
+}
+
+/* Journal du lot : observations pendant le process, problèmes, dégustations notées après. */
+function commentairesPanel(l) {
+  const st = { categorie: l.statut === "termine" ? "degustation" : "observation", note: null, edit: null };
+  const liste = h("div", { class: "journal" });
+  const form = h("form", { class: "journal-form" });
+  function item(c) {
+    return h("div", { class: "com " + c.categorie },
+      h("div", { class: "row", style: "gap:8px" },
+        h("span", { class: "pill" + (c.categorie === "probleme" ? " warn" : c.categorie === "degustation" ? " acc" : "") }, CAT_COM[c.categorie]),
+        h("span", { class: "sub" }, `${fmtD(c.date)}${c.etape ? " · " + c.etape : ""}${c.piece_numero ? ` · pièce #${c.piece_numero}` : ""}`),
+        c.note ? h("span", { class: "stars", "aria-label": `${c.note} sur 5` }, etoiles(c.note)) : null,
+        h("span", { style: "margin-left:auto;display:flex;gap:6px" },
+          h("button", { type: "button", class: "btn sm", onclick: () => { st.edit = c; st.categorie = c.categorie; st.note = c.note; draw(); form.scrollIntoView({ block: "center" }); } }, "Modifier"),
+          h("button", { type: "button", class: "btn sm danger", "aria-label": "Supprimer le commentaire", onclick: async () => {
+            if (!confirm("Supprimer ce commentaire ?")) return;
+            try { await api(`commentaires/${c.id}`, { method: "DELETE" }); route(); } catch (e) { toast(e.message, true); } } }, "×"))),
+      h("div", { style: "white-space:pre-line" }, c.texte));
+  }
+  function draw() {
+    const c = st.edit;
+    form.replaceChildren(...[
+      h("div", { class: "fields" },
+        h("label", {}, "Type", h("select", { name: "categorie", onchange: e => { st.categorie = e.target.value; if (st.categorie !== "degustation") st.note = null; draw(); } },
+          Object.entries(CAT_COM).map(([k, v]) => h("option", { value: k, selected: k === st.categorie }, v)))),
+        h("label", {}, "Date", h("input", { type: "date", name: "date", value: c ? c.date : today() })),
+        h("label", {}, "Pièce", h("select", { name: "piece" }, h("option", { value: "" }, "Tout le lot"),
+          l.pieces.map(p => h("option", { value: p.id, selected: c && c.piece_id === p.id }, `#${p.numero}`))))),
+      st.categorie === "degustation" ? h("div", { class: "row", role: "radiogroup", "aria-label": "Note sur 5" }, h("span", { class: "sub" }, "Note"),
+        [1, 2, 3, 4, 5].map(n => h("button", { type: "button", class: "star" + (st.note >= n ? " on" : ""), "aria-label": `${n} sur 5`, "aria-pressed": String(st.note === n),
+          onclick: () => { st.note = st.note === n ? null : n; draw(); } }, "★"))) : null,
+      h("textarea", { name: "texte", required: true, "aria-label": "Commentaire", value: c ? c.texte : "",
+        placeholder: st.categorie === "degustation" ? "Sel, texture, goût, couleur, croûte…" : st.categorie === "probleme" ? "Ce qui ne va pas, sur quelle pièce, ce que tu as fait…" : "Fleur, odeur, fermeté, conditions de cave…" }),
+      h("div", { class: "row" }, h("button", { class: "btn pri sm", type: "submit" }, c ? "Enregistrer" : "Ajouter"),
+        c ? h("button", { class: "btn sm", type: "button", onclick: () => { st.edit = null; draw(); } }, "Annuler") : null)].filter(Boolean));
+  }
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const body = { texte: form.texte.value, categorie: st.categorie, note: st.categorie === "degustation" ? st.note : null,
+      piece_id: form.piece.value ? +form.piece.value : null, date: form.date.value || null };
+    try {
+      await api(st.edit ? `commentaires/${st.edit.id}` : `lots/${l.id}/commentaires`, { method: st.edit ? "PUT" : "POST", body });
+      toast(st.edit ? "Commentaire modifié" : "Commentaire ajouté"); route();
+    } catch (err) { toast(err.message, true); }
+  });
+  liste.append(...(l.commentaires.length ? [...l.commentaires].reverse().map(item) : [h("div", { class: "sub" }, "Aucun commentaire pour l'instant.")]));
+  draw();
+  return h("section", { class: "panel" }, h("h2", {}, `Journal · ${l.commentaires.length} commentaire${l.commentaires.length > 1 ? "s" : ""}`), form, liste);
 }
 
 function etapeForm(l) {
@@ -226,6 +336,9 @@ function etapeForm(l) {
       h("label", {}, "Durée (h)", h("input", { name: "duree", inputmode: "decimal", placeholder: "ex. 12" }))));
     if (titre[st.type]) kids.push(h("div", {}, h("h2", {}, titre[st.type]),
       h("div", { class: "fields" }, l.pieces.map(p => h("label", {}, `Pièce #${p.numero}${p.dernier_poids_g ? ` · dernier ${fmtG(p.dernier_poids_g)}` : ` · départ ${fmtG(p.poids_depart_g)}`}`,
+        h("input", { name: `p${p.id}`, inputmode: "decimal", placeholder: "g" }))))));
+    if (!titre[st.type] && (ETAPES.find(t => t.code === st.type) || {}).pesee) kids.push(h("div", {}, h("h2", {}, "Pesée"),
+      h("div", { class: "fields" }, l.pieces.map(p => h("label", {}, `Pièce #${p.numero}${p.dernier_poids_g ? ` · dernier ${fmtG(p.dernier_poids_g)}` : ""}`,
         h("input", { name: `p${p.id}`, inputmode: "decimal", placeholder: "g" }))))));
     kids.push(h("label", {}, "Notes d'étape", h("input", { name: "enotes", placeholder: "facultatif" })));
     extra.replaceChildren(...kids);
@@ -245,8 +358,17 @@ function etapeForm(l) {
   }
 
   draw();
+  async function quitterProcess() {
+    if (!confirm(`Quitter le process « ${l.process_nom} » ? Les étapes suivantes de ce lot se choisiront librement.`)) return;
+    try { await api(`lots/${l.id}/process`, { method: "PUT", body: { process_id: null } }); toast("Lot en étapes libres"); route(); }
+    catch (err) { toast(err.message, true); }
+  }
+  const imposee = l.process && l.phase_courante && l.phase_courante.process_ordre != null;
+  const prochaine = imposee ? l.plan.find(p => p.statut === "a_venir") : null;
   return h("form", { class: "panel", onsubmit: submit },
-    h("h2", {}, "Passer à l'étape suivante"),
+    h("h2", {}, imposee ? "Étape suivante du process" : "Passer à l'étape suivante"),
+    imposee ? h("div", { class: "sub" }, prochaine ? `Process ${l.process_nom} : prochaine étape « ${prochaine.libelle} »${prochaine.consigne ? ` — ${prochaine.consigne}` : ""}.` : `Process ${l.process_nom} : toutes les étapes sont faites.`, " ",
+      h("a", { href: "javascript:void 0", onclick: quitterProcess }, "Quitter le process")) : null,
     h("div", { class: "fields" },
       h("label", {}, "Étape", h("select", { onchange: e => { st.type = e.target.value; draw(); } },
         l.etapes_suivantes.map(t => h("option", { value: t }, t === "termine" ? "Terminer le lot" : PHASES[t])))),
@@ -357,6 +479,12 @@ function legende(cb) {
     h("span", { style: "color:#9CCB96" }, "┅ objectif"));
 }
 
+function dureeTexte(e) {
+  const mini = e.duree_min ? ` · min ${fmtN(e.duree_min)} j` : "";
+  return { fixe: `${fmtN(e.duree_valeur)} j`, salage: "durée de salage de la recette", par_kg: `${fmtN(e.duree_valeur)} j/kg`,
+    objectif: "jusqu'à l'objectif de perte", libre: "durée libre" }[e.duree_mode] + mini;
+}
+
 function quantitesPanel(qs, total) {
   return h("section", { class: "panel" },
     h("h2", {}, `Quantités pour ${fmtG(total || 0)}`),
@@ -366,62 +494,82 @@ function quantitesPanel(qs, total) {
 }
 
 async function viewLotNew() {
-  const recettes = await api("recettes");
+  const [recettes, procs] = await Promise.all([api("recettes"), api("process")]);
   if (!recettes.length) return [h("h1", {}, "Nouveau lot"), h("div", { class: "empty" }, "Aucune recette. ", h("a", { href: "#/recettes/nouveau" }, "Créer une recette"))];
-  const st = { recette: recettes[0], debut: today(), pieces: [""] };
+  const actifs = procs.filter(p => p.actif);
+  const procDefaut = r => r.process_id || (actifs.find(p => p.produit_type_id === r.produit_type_id) || {}).id || "";
+  const st = { recette: recettes[0], debut: today(), pieces: [{ poids: "", ep: "" }], process: procDefaut(recettes[0]) };
   const piecesBox = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
   const side = h("aside", { class: "side" });
-  const selRec = h("select", { onchange: e => { st.recette = recettes.find(r => r.id == e.target.value); refresh(); } },
+  const selProc = h("select", { name: "process", onchange: e => { st.process = e.target.value ? +e.target.value : ""; refresh(); } });
+  function drawProc() {
+    selProc.replaceChildren(h("option", { value: "" }, "Aucun — étapes au choix"),
+      ...actifs.map(p => h("option", { value: p.id, selected: p.id === st.process }, `${p.nom}${p.type_libelle ? ` (${p.type_libelle})` : ""}`)));
+  }
+  const selRec = h("select", { onchange: e => { st.recette = recettes.find(r => r.id == e.target.value); st.process = procDefaut(st.recette); drawProc(); drawPieces(); refresh(); } },
     recettes.map(r => h("option", { value: r.id }, `${r.type_libelle} — ${r.nom} (v${r.version})`)));
+  const enCm = () => st.recette.salage_mode === "cm" && !!st.recette.jours_salage_par_cm;
 
   function drawPieces(focusLast) {
     piecesBox.replaceChildren(...st.pieces.map((v, i) => h("div", { class: "row" },
       h("span", { class: "muted", style: "width:28px" }, `#${i + 1}`),
-      h("input", { type: "text", inputmode: "decimal", placeholder: "Poids en g", value: v, style: "max-width:180px", "aria-label": `Poids pièce ${i + 1} en grammes`,
-        oninput: e => { st.pieces[i] = e.target.value; refresh(); },
-        onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); st.pieces.push(""); drawPieces(true); } } }),
+      h("input", { type: "text", inputmode: "decimal", placeholder: "Poids en g", value: v.poids, style: "max-width:150px", "aria-label": `Poids pièce ${i + 1} en grammes`,
+        oninput: e => { v.poids = e.target.value; refresh(); },
+        onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); st.pieces.push({ poids: "", ep: "" }); drawPieces(true); } } }),
       h("span", { class: "muted" }, "g"),
+      enCm() ? [h("input", { type: "text", inputmode: "decimal", placeholder: "Épaisseur", value: v.ep, style: "max-width:110px", "aria-label": `Épaisseur pièce ${i + 1} en cm`,
+        oninput: e => { v.ep = e.target.value; refresh(); },
+        onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); st.pieces.push({ poids: "", ep: "" }); drawPieces(true); } } }), h("span", { class: "muted" }, "cm")] : null,
       st.pieces.length > 1 ? h("button", { type: "button", class: "btn sm icon", "aria-label": `Retirer la pièce ${i + 1}`, onclick: () => { st.pieces.splice(i, 1); drawPieces(); refresh(); } }, "×") : null)));
     if (focusLast) piecesBox.querySelector("div:last-child input").focus();
   }
 
   function refresh() {
-    const r = st.recette, poids = st.pieces.map(num).filter(p => p > 0), total = poids.reduce((a, b) => a + b, 0);
+    const r = st.recette, ps = st.pieces.map(p => ({ poids: num(p.poids), ep: num(p.ep) })).filter(p => p.poids > 0);
+    const poids = ps.map(p => p.poids), total = poids.reduce((a, b) => a + b, 0);
     const qs = r.ingredients.map(l => ({ nom: l.nom, g_par_kg: l.g_par_kg, quantite_g: Math.round(l.g_par_kg * total / 100) / 10 }));
     let salage = null;
-    if (r.jours_salage_par_kg && poids.length) {
-      const j = Math.max(...poids.map(p => Math.max(r.salage_min_jours || 1, Math.ceil(p / 1000 * r.jours_salage_par_kg))));
-      salage = [h("div", { class: "sub" }, `Salage sous vide · ${fmtN(r.jours_salage_par_kg)} j/kg${r.salage_min_jours ? ` · min ${r.salage_min_jours} j` : ""}`), h("div", { class: "big" }, `${j} j → ${fmtD(addDays(st.debut, j))}`)];
+    const regle = regleSalage(r);
+    if (regle && ps.length) {
+      const js = ps.map(p => joursSalage(r, p.poids, p.ep)).filter(j => j != null);
+      salage = [h("div", { class: "sub" }, `Salage sous vide · ${regle}`),
+        js.length ? h("div", { class: "big" }, `${Math.max(...js)} j → ${fmtD(addDays(st.debut, Math.max(...js)))}`) : h("div", { class: "sub" }, "Saisis l'épaisseur des pièces pour calculer la durée.")];
     }
+    const pr = actifs.find(p => p.id === st.process);
+    const etapesProc = pr ? h("section", { class: "panel" }, h("h2", {}, `Process ${pr.nom}`),
+      h("ol", { class: "steps" }, pr.etapes.map(e => h("li", {}, h("strong", {}, e.libelle), h("span", { class: "sub" }, ` · ${dureeTexte(e)}`))))) : null;
     side.replaceChildren(...[
       h("section", { class: "panel" },
         h("div", { class: "sub" }, `${poids.length} pièce${poids.length > 1 ? "s" : ""} · poids total`), h("div", { class: "big" }, fmtG(total)),
         h("div", { class: "sub" }, `Cible −${fmtN(r.objectif_perte_pct)} %`), h("div", { class: "big" }, fmtG(total * (1 - r.objectif_perte_pct / 100))),
         salage),
+      etapesProc,
       quantitesPanel(qs, total),
       r.alertes.length ? h("div", { class: "alert" }, r.alertes.join(" · ")) : null].filter(Boolean));
   }
 
   async function submit(e) {
     e.preventDefault();
-    const pieces = st.pieces.map(num).filter(p => p != null);
+    const pieces = st.pieces.map(p => ({ poids_g: num(p.poids), epaisseur_cm: enCm() ? num(p.ep) : null })).filter(p => p.poids_g != null);
     if (!pieces.length) return toast("Saisis au moins une pièce", true);
+    if (enCm() && pieces.some(p => !p.epaisseur_cm) && !confirm("Épaisseur manquante pour certaines pièces : leur durée de salage ne sera pas calculée. Continuer ?")) return;
     try {
-      const lot = await api("lots", { method: "POST", body: { recette_id: st.recette.id, debut: st.debut, pieces, notes: e.target.notes.value || null } });
+      const lot = await api("lots", { method: "POST", body: { recette_id: st.recette.id, debut: st.debut, pieces, process_id: st.process || null, notes: e.target.notes.value || null } });
       toast(`Lot ${lot.code} créé`); location.hash = `#/lots/${lot.id}`;
     } catch (err) { toast(err.message, true); }
   }
 
-  drawPieces(); refresh();
+  drawProc(); drawPieces(); refresh();
   return [
     h("div", { class: "head" }, h("h1", {}, "Nouveau lot")),
     h("div", { class: "split" },
       h("form", { class: "panel main", onsubmit: submit },
         h("div", { class: "fields" },
           h("label", {}, "Recette", selRec),
-          h("label", {}, "Date de début", h("input", { type: "date", value: st.debut, required: true, onchange: e => { st.debut = e.target.value; refresh(); } }))),
-        h("div", {}, h("h2", {}, "Pièces — poids avant salage"), h("div", { class: "sub", style: "margin:-6px 0 12px" }, "Entrée ajoute une ligne."), piecesBox),
-        h("button", { type: "button", class: "btn", style: "align-self:flex-start", onclick: () => { st.pieces.push(""); drawPieces(true); } }, "+ Ajouter une pièce"),
+          h("label", {}, "Date de début", h("input", { type: "date", value: st.debut, required: true, onchange: e => { st.debut = e.target.value; refresh(); } })),
+          h("label", {}, "Process", selProc)),
+        h("div", {}, h("h2", {}, "Pièces — poids avant salage"), h("div", { class: "sub", style: "margin:-6px 0 12px" }, "Entrée ajoute une ligne. L'épaisseur est demandée quand la recette sale en jours par cm."), piecesBox),
+        h("button", { type: "button", class: "btn", style: "align-self:flex-start", onclick: () => { st.pieces.push({ poids: "", ep: "" }); drawPieces(true); } }, "+ Ajouter une pièce"),
         h("label", {}, "Notes", h("textarea", { name: "notes", placeholder: "Origine de la viande, boucher, remarques…" })),
         h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Créer le lot"), h("a", { class: "btn", href: "#/" }, "Annuler"))),
       side),
@@ -432,14 +580,14 @@ async function viewRecettes() {
   const rs = await api("recettes");
   return [
     h("div", { class: "head" },
-      h("div", {}, h("h1", {}, "Recettes"), h("div", { class: "sub" }, "Une recette utilisée par un lot passe en nouvelle version quand on la modifie.")),
+      h("div", {}, h("h1", {}, "Recettes"), h("div", { class: "sub" }, "Une recette se corrige sur place. Pour garder l'ancienne recette telle quelle sur les lots déjà faits, enregistre une nouvelle version.")),
       h("a", { class: "btn pri", href: "#/recettes/nouveau" }, "Nouvelle recette")),
     rs.length ? h("div", { class: "grid" }, rs.map(r => h("a", { class: "card", href: `#/recettes/${r.id}` },
       h("div", { class: "row" }, h("span", { class: "pill" }, r.type_libelle), h("span", { class: "sub" }, `v${r.version} · ${r.nb_lots} lot${r.nb_lots > 1 ? "s" : ""}`),
         r.alertes.length ? h("span", { class: "pill warn" }, "dose max dépassée") : null),
       h("div", { class: "t" }, r.nom),
       h("div", { class: "sub" }, [`objectif −${fmtN(r.objectif_perte_pct)} %`,
-        r.jours_salage_par_kg ? `salage ${fmtN(r.jours_salage_par_kg)} j/kg${r.salage_min_jours ? ` (min ${r.salage_min_jours} j)` : ""}` : null,
+        regleSalage(r) ? `salage ${regleSalage(r)}` : null,
         r.seche_temp_c != null ? `${fmtN(r.seche_temp_c)} °C` : null, r.seche_hr_pct != null ? `${fmtN(r.seche_hr_pct, 0)} % HR` : null].filter(Boolean).join(" · ")),
       h("div", { class: "sub" }, r.ingredients.map(i => `${i.nom} ${fmtN(i.g_par_kg)}`).join(" · ") || "—"))))
       : h("div", { class: "empty" }, "Aucune recette."),
@@ -447,20 +595,34 @@ async function viewRecettes() {
 }
 
 async function viewRecetteForm(id) {
-  const [types, ingr, rec] = await Promise.all([api("types"), api("ingredients"), id ? api(`recettes/${id}`) : null]);
+  const [types, ingr, rec, procs] = await Promise.all([api("types"), api("ingredients"), id ? api(`recettes/${id}`) : null, api("process")]);
   const actifs = ingr.filter(i => i.actif || (rec && rec.ingredients.some(l => l.ingredient_id === i.id)));
   const byId = Object.fromEntries(ingr.map(i => [i.id, i]));
   const st = {
     lignes: rec ? rec.ingredients.map(l => ({ ingredient_id: l.ingredient_id, g_par_kg: String(l.g_par_kg) })) : [{ ingredient_id: "", g_par_kg: "" }],
-    salage: rec ? !!rec.jours_salage_par_kg : true,
+    salage: rec ? !!regleSalage(rec) : true,
+    mode: rec?.salage_mode || "kg",
   };
   const box = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
   const alertBox = h("div");
+  const champKg = h("label", {}, "Jours par kg",
+      h("input", { name: "jours", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_kg ?? "", placeholder: "ex. 4" }));
+  const champCm = h("div", { class: "fields", style: "grid-column:1/-1" },
+    h("label", {}, "Jours par cm d'épaisseur", h("input", { name: "jourscm", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_cm ?? "", placeholder: "ex. 1" })),
+    h("label", {}, "+ jours", h("input", { name: "ajout", type: "text", inputmode: "decimal", value: rec?.salage_ajout_jours ?? "1", placeholder: "1" })));
+  const exemple = h("div", { class: "sub", style: "grid-column:1/-1" });
   const salageField = h("div", { class: "fields", style: "grid-column:1/-1" },
-    h("label", {}, "Salage sous vide (jours/kg)",
-      h("input", { name: "jours", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_kg ?? "", placeholder: "ex. 4" })),
+    h("div", { class: "row", role: "radiogroup", "aria-label": "Règle de salage", style: "grid-column:1/-1" },
+      h("label", { class: "check" }, h("input", { type: "radio", name: "mode", value: "kg", checked: st.mode === "kg", onchange: () => { st.mode = "kg"; drawMode(); } }), "Jours par kg"),
+      h("label", { class: "check" }, h("input", { type: "radio", name: "mode", value: "cm", checked: st.mode === "cm", onchange: () => { st.mode = "cm"; drawMode(); } }), "Jours par cm d'épaisseur + n jours")),
+    champKg, champCm, exemple,
     h("label", {}, "Durée minimale de salage (jours)",
       h("input", { name: "minj", type: "text", inputmode: "numeric", value: rec?.salage_min_jours ?? "", placeholder: "facultatif" })));
+  function drawMode() {
+    champKg.style.display = st.mode === "kg" ? "" : "none";
+    champCm.style.display = st.mode === "cm" ? "" : "none";
+    exemple.textContent = st.mode === "cm" ? "Exemple : 1 j/cm + 1 j → une coppa de 8 cm d'épaisseur sale 9 jours. L'épaisseur de chaque pièce est demandée à la création du lot." : "Exemple : 4 j/kg → une pièce de 1,5 kg sale 6 jours.";
+  }
 
   function checkAlerts() {
     const msgs = st.lignes.map(l => { const i = byId[l.ingredient_id], g = num(l.g_par_kg);
@@ -487,15 +649,21 @@ async function viewRecetteForm(id) {
     if (lignes.some(l => !(num(l.g_par_kg) > 0))) return toast("Dose manquante pour un ingrédient", true);
     const body = {
       produit_type_id: +f.type.value, nom: f.nom.value, objectif_perte_pct: num(f.objectif.value),
-      jours_salage_par_kg: st.salage ? num(f.jours.value) : null,
+      salage_mode: st.mode,
+      jours_salage_par_kg: st.salage && st.mode === "kg" ? num(f.jours.value) : null,
+      jours_salage_par_cm: st.salage && st.mode === "cm" ? num(f.jourscm.value) : null,
+      salage_ajout_jours: st.salage && st.mode === "cm" ? (num(f.ajout.value) ?? 0) : null,
       salage_min_jours: st.salage && num(f.minj.value) ? Math.round(num(f.minj.value)) : null,
+      process_id: f.process.value ? +f.process.value : null,
       seche_temp_c: num(f.temp.value), seche_hr_pct: num(f.hr.value), notes: f.notes.value || null,
       ingredients: lignes.map(l => ({ ingredient_id: +l.ingredient_id, g_par_kg: num(l.g_par_kg) })),
+      nouvelle_version: e.submitter && e.submitter.name === "version",
     };
-    if (st.salage && !body.jours_salage_par_kg) return toast("Indique la durée de salage en jours/kg", true);
+    if (st.salage && st.mode === "kg" && !body.jours_salage_par_kg) return toast("Indique la durée de salage en jours/kg", true);
+    if (st.salage && st.mode === "cm" && !body.jours_salage_par_cm) return toast("Indique la durée de salage en jours/cm", true);
     try {
       const r = await api(rec ? `recettes/${rec.id}` : "recettes", { method: rec ? "PUT" : "POST", body });
-      toast(rec && r.id !== rec.id ? `Version ${r.version} créée` : "Recette enregistrée");
+      toast(rec && r.id !== rec.id ? `Version ${r.version} créée` : rec ? "Recette corrigée" : "Recette enregistrée");
       location.hash = "#/recettes";
     } catch (err) { toast(err.message, true); }
   }
@@ -506,17 +674,19 @@ async function viewRecetteForm(id) {
     catch (err) { toast(err.message, true); }
   }
 
-  draw();
+  draw(); drawMode();
   salageField.style.display = st.salage ? "" : "none";
   return [
     h("div", { class: "head" },
       h("div", {}, h("h1", {}, rec ? rec.nom : "Nouvelle recette"),
-        rec ? h("div", { class: "sub" }, `v${rec.version} · ${rec.nb_lots} lot${rec.nb_lots > 1 ? "s" : ""}`, rec.nb_lots ? " — enregistrer créera la version " + (rec.version + 1) : "") : null)),
+        rec ? h("div", { class: "sub" }, `v${rec.version} · ${rec.nb_lots} lot${rec.nb_lots > 1 ? "s" : ""}`, rec.modifiee_le ? ` · corrigée le ${fmtD(rec.modifiee_le.slice(0, 10))}` : "") : null)),
     h("form", { class: "panel", onsubmit: submit },
       h("div", { class: "fields" },
         h("label", {}, "Nom", h("input", { name: "nom", required: true, value: rec?.nom ?? "", readonly: rec ? true : null, placeholder: "ex. Nature" })),
         h("label", {}, "Produit", h("select", { name: "type" }, types.map(t => h("option", { value: t.id, selected: rec?.produit_type_id === t.id }, t.libelle)))),
-        h("label", {}, "Objectif de perte (%)", h("input", { name: "objectif", required: true, inputmode: "decimal", value: rec?.objectif_perte_pct ?? "35" }))),
+        h("label", {}, "Objectif de perte (%)", h("input", { name: "objectif", required: true, inputmode: "decimal", value: rec?.objectif_perte_pct ?? "35" })),
+        h("label", {}, "Process par défaut", h("select", { name: "process" }, h("option", { value: "" }, "Aucun"),
+          procs.filter(p => p.actif || p.id === rec?.process_id).map(p => h("option", { value: p.id, selected: p.id === rec?.process_id }, p.nom))))),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.salage, onchange: e => { st.salage = e.target.checked; salageField.style.display = st.salage ? "" : "none"; } }), "Salage sous vide avant la sèche"),
       h("div", { class: "fields" }, salageField,
         h("label", {}, "Sèche — température (°C)", h("input", { name: "temp", inputmode: "decimal", value: rec?.seche_temp_c ?? "", placeholder: "ex. 13" })),
@@ -527,8 +697,10 @@ async function viewRecetteForm(id) {
           h("a", { href: "#/ingredients", class: "sub" }, "Gérer le catalogue"))),
       alertBox,
       h("label", {}, "Notes", h("textarea", { name: "notes", value: rec?.notes ?? "" })),
+      rec && rec.nb_lots ? h("div", { class: "sub" }, `Utilisée par ${rec.nb_lots} lot${rec.nb_lots > 1 ? "s" : ""}. « Corriger » modifie cette version, y compris pour ces lots. « Nouvelle version » crée la v${rec.version + 1} et laisse ces lots sur la v${rec.version}.`) : null,
       h("div", { class: "row" },
-        h("button", { class: "btn pri", type: "submit" }, "Enregistrer"),
+        h("button", { class: "btn pri", type: "submit", name: "corriger" }, rec && rec.nb_lots ? "Corriger cette version" : "Enregistrer"),
+        rec && rec.nb_lots ? h("button", { class: "btn", type: "submit", name: "version" }, `Enregistrer en v${rec.version + 1}`) : null,
         h("a", { class: "btn", href: "#/recettes" }, "Annuler"),
         rec && !rec.nb_lots ? h("button", { type: "button", class: "btn danger", style: "margin-left:auto", onclick: remove }, "Supprimer") : null)),
   ];
@@ -610,6 +782,283 @@ async function viewProduits() {
   ];
 }
 
+// ---------- historique ----------
+
+async function viewHistorique() {
+  const lots = await api("historique");
+  const st = { statut: "", type: "", recette: "", q: "", tri: "debut", sens: -1 };
+  const types = [...new Map(lots.map(l => [l.type_code, l.type_libelle])).entries()];
+  const recettes = [...new Set(lots.map(l => l.recette_nom))].sort();
+  const tableBox = h("div", { style: "overflow-x:auto" }), compBox = h("div");
+  const COLS = [["code", "Lot"], ["recette_nom", "Recette"], ["debut", "Début"], ["duree_j", "Durée"], ["perte_pct", "Perte"], ["ecart_pct", "Écart objectif"], ["note", "Note"], ["nb_problemes", "Problèmes"], ["nb_commentaires", "Commentaires"]];
+  function filtre() {
+    const q = st.q.trim().toLowerCase();
+    return lots.filter(l => (!st.statut || (st.statut === "termine") === (l.statut === "termine"))
+      && (!st.type || l.type_code === st.type) && (!st.recette || l.recette_nom === st.recette)
+      && (!q || [l.code, l.recette_nom, l.type_libelle, l.dernier_commentaire, l.process_nom].some(x => x && x.toLowerCase().includes(q))));
+  }
+  function draw() {
+    const ls = filtre().sort((a, b) => { const x = a[st.tri], y = b[st.tri]; return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * st.sens; });
+    tableBox.replaceChildren(ls.length ? h("table", { class: "histo" },
+      h("thead", {}, h("tr", {}, COLS.map(([k, lib]) => h("th", { class: ["code", "recette_nom"].includes(k) ? null : "num" },
+        h("button", { type: "button", class: "th-sort", onclick: () => { st.sens = st.tri === k ? -st.sens : -1; st.tri = k; draw(); } }, lib, st.tri === k ? (st.sens > 0 ? " ▲" : " ▼") : ""))))),
+      h("tbody", {}, ls.map(l => h("tr", { class: l.nb_problemes || (l.note != null && l.note <= 2) ? "alerte" : null },
+        h("td", {}, h("a", { href: `#/lots/${l.id}` }, l.code), h("div", { class: "sub" }, l.statut === "termine" ? `terminé ${fmtD(l.fin)}` : l.etape || "en cours")),
+        h("td", {}, `${l.recette_nom} `, h("span", { class: "sub" }, `v${l.recette_version}`), h("div", { class: "sub" }, `${l.type_libelle}${l.process_nom ? " · process " + l.process_nom : ""} · ${l.nb_pieces} p. · ${fmtG(l.poids_total_g)}`)),
+        h("td", { class: "num" }, fmtD(l.debut)),
+        h("td", { class: "num" }, l.duree_j != null ? `${l.duree_j} j` : "—", l.durees.seche ? h("div", { class: "sub" }, `sèche ${l.durees.seche} j`) : null),
+        h("td", { class: "num" }, h("strong", {}, fmtP(l.perte_pct)), h("div", { class: "sub" }, `obj. ${fmtN(l.objectif_perte_pct)} %`)),
+        h("td", { class: "num" + (l.ecart_pct != null && Math.abs(l.ecart_pct) > 3 ? " warn-txt" : "") }, l.ecart_pct == null || l.statut !== "termine" ? "—" : `${l.ecart_pct > 0 ? "+" : ""}${fmtN(l.ecart_pct)} pt`),
+        h("td", { class: "num" }, l.note != null ? h("span", { class: "stars", title: `${fmtN(l.note)} / 5` }, etoiles(Math.round(l.note))) : "—"),
+        h("td", { class: "num" }, l.nb_problemes ? h("span", { class: "pill warn" }, l.nb_problemes) : "—"),
+        h("td", { class: "num" }, l.nb_commentaires || "—")))))
+      : h("div", { class: "empty" }, "Aucun lot ne correspond."));
+    // comparaison par recette (lots terminés)
+    const groupes = {};
+    for (const l of filtre().filter(l => l.statut === "termine")) (groupes[l.recette_nom] ||= []).push(l);
+    const moy = (ls, f) => { const v = ls.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const g = Object.entries(groupes).sort();
+    compBox.replaceChildren(g.length ? h("section", { class: "panel", style: "overflow-x:auto;margin-top:20px" }, h("h2", {}, "Comparaison par recette · lots terminés"),
+      h("table", {}, h("thead", {}, h("tr", {}, ["Recette", "Lots", "Versions", "Perte moy.", "Écart moy.", "Durée moy.", "Sèche moy.", "Note moy.", "Problèmes"].map((t, i) => h("th", { class: i ? "num" : null }, t)))),
+        h("tbody", {}, g.map(([nom, ls]) => h("tr", {},
+          h("td", {}, nom), h("td", { class: "num" }, ls.length), h("td", { class: "num" }, [...new Set(ls.map(l => "v" + l.recette_version))].join(", ")),
+          h("td", { class: "num" }, fmtP(moy(ls, l => l.perte_pct))), h("td", { class: "num" }, moy(ls, l => l.ecart_pct) == null ? "—" : `${fmtN(moy(ls, l => l.ecart_pct))} pt`),
+          h("td", { class: "num" }, moy(ls, l => l.duree_j) == null ? "—" : `${fmtN(moy(ls, l => l.duree_j), 0)} j`),
+          h("td", { class: "num" }, moy(ls, l => l.durees.seche) == null ? "—" : `${fmtN(moy(ls, l => l.durees.seche), 0)} j`),
+          h("td", { class: "num" }, moy(ls, l => l.note) == null ? "—" : `${fmtN(moy(ls, l => l.note))} / 5`),
+          h("td", { class: "num" }, ls.reduce((a, l) => a + l.nb_problemes, 0) || "—")))))) : "");
+  }
+  draw();
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Historique des lots"),
+      h("div", { class: "sub" }, "Tous les lots, en cours et terminés. Les lignes en couleur ont un problème signalé ou une note de dégustation basse."))),
+    h("section", { class: "panel" },
+      h("div", { class: "fields" },
+        h("label", {}, "Rechercher", h("input", { type: "search", placeholder: "Code, recette, commentaire…", oninput: e => { st.q = e.target.value; draw(); } })),
+        h("label", {}, "Statut", h("select", { onchange: e => { st.statut = e.target.value; draw(); } },
+          h("option", { value: "" }, "Tous"), h("option", { value: "en_cours" }, "En cours"), h("option", { value: "termine" }, "Terminés"))),
+        h("label", {}, "Produit", h("select", { onchange: e => { st.type = e.target.value; draw(); } }, h("option", { value: "" }, "Tous"), types.map(([c, l]) => h("option", { value: c }, l)))),
+        h("label", {}, "Recette", h("select", { onchange: e => { st.recette = e.target.value; draw(); } }, h("option", { value: "" }, "Toutes"), recettes.map(r => h("option", { value: r }, r))))),
+      tableBox),
+    compBox,
+  ];
+}
+
+// ---------- calendrier ----------
+
+const COUL_ETAPE = { salage_sous_vide: "#8FB8E0", preparation: "#B9A6D9", etuvage: "#E8B04A", fumage: "#A88B6E", seche: "#E07A4F", homogeneisation: "#9CCB96" };
+const couleurEtape = code => COUL_ETAPE[code] || `hsl(${[...code].reduce((a, c) => a + c.charCodeAt(0), 0) * 47 % 360} 45% 65%)`;
+
+async function viewCalendrier(mois) {
+  const m = mois || today().slice(0, 7);
+  const [y, mo] = m.split("-").map(Number);
+  const d0 = `${m}-01`, nbJ = new Date(y, mo, 0).getDate(), d1 = `${m}-${String(nbJ).padStart(2, "0")}`;
+  const decal = (mo2 => { const d = new Date(y, mo - 1 + mo2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+  const cal = await api(`calendrier?debut=${d0}&fin=${d1}`);
+  const titre = new Date(y, mo - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  const jours = Array.from({ length: nbJ }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
+  const jIdx = iso => Math.round((new Date(iso + "T00:00:00") - new Date(d0 + "T00:00:00")) / 86400000);
+  const auj = cal.aujourdhui.startsWith(m) ? jIdx(cal.aujourdhui) : -1;
+  const evts = {};   // échéances par jour
+  const addEvt = (d, e) => { if (d && d >= d0 && d <= d1) (evts[d] ||= []).push(e); };
+
+  const lignes = cal.lots.map(l => {
+    const segs = [];
+    const auj2 = cal.aujourdhui;
+    const seg = (deb, fin, cls, p, finExcl) => {
+      if (fin < d0 || deb > d1 || fin < deb) return;
+      const a = Math.max(0, jIdx(deb)), b = Math.min(nbJ - 1, jIdx(fin) - (finExcl && fin > deb ? 1 : 0));
+      segs.push(h("div", { class: "seg " + cls, title: `${p.libelle} · ${fmtD(p.debut)} → ${p.fin ? fmtD(p.fin) : "?"}${p.statut !== "fait" && p.prevu ? " (prévu)" : ""}`,
+        style: `grid-column:${a + 2} / ${Math.max(a, b) + 3};--c:${couleurEtape(p.code)}` }, h("span", {}, p.libelle)));
+    };
+    l.plan.forEach(p => {
+      if (!p.debut) return;
+      if (p.statut === "fait") return seg(p.debut, p.fin || p.debut, "fait", p, true);
+      if (p.statut === "en_cours") {
+        const retard = p.fin && p.fin < auj2;
+        seg(p.debut, auj2, "en_cours" + (retard ? " retard" : ""), p, false);
+        if (p.fin && p.fin > auj2) seg(addDays(auj2, 1), p.fin, "prevu suite", p, true);
+        if (retard) addEvt(auj2, { lot: l, txt: `${p.libelle.toLowerCase()} : fin prévue le ${fmtD(p.fin)}, dépassée`, com: "probleme" });
+        else if (p.fin) addEvt(p.fin, { lot: l, txt: `fin ${p.libelle.toLowerCase()} (prévu)` });
+        return;
+      }
+      seg(p.debut, p.fin || d1, "prevu" + (p.fin ? "" : " ouvert"), p, !!p.fin);
+      if (p.fin) addEvt(p.fin, { lot: l, txt: `fin ${p.libelle.toLowerCase()} (prévu)` });
+    });
+    if (l.statut === "termine") addEvt(l.termine_le, { lot: l, txt: "lot terminé" });
+    for (const c of l.commentaires) addEvt(c.date, { lot: l, txt: `${CAT_COM[c.categorie].toLowerCase()} : ${c.texte}`, com: c.categorie });
+    return h("div", { class: "gantt-row", style: `grid-template-columns:var(--lab) repeat(${nbJ}, minmax(var(--day),1fr))` },
+      h("a", { class: "gantt-lab", href: `#/lots/${l.id}` }, h("strong", {}, l.code), h("span", { class: "sub" }, l.recette_nom)),
+      auj >= 0 ? h("div", { class: "today", style: `grid-column:${auj + 2}` }) : null,
+      ...segs);
+  });
+
+  const entete = h("div", { class: "gantt-row gantt-head", style: `grid-template-columns:var(--lab) repeat(${nbJ}, minmax(var(--day),1fr))` },
+    h("div", {}), jours.map((d, i) => { const wd = new Date(d + "T00:00:00").getDay();
+      return h("div", { class: "gantt-day" + (wd === 0 || wd === 6 ? " we" : "") + (i === auj ? " auj" : "") }, h("span", {}, "DLMMJVS"[wd]), i + 1); }));
+
+  const echeances = Object.entries(evts).sort();
+  const legende = [...new Set(cal.lots.flatMap(l => l.plan.map(p => p.code)))];
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("h1", { style: "text-transform:capitalize" }, titre), h("div", { class: "sub" }, `${cal.lots.length} lot${cal.lots.length > 1 ? "s" : ""} sur le mois · étapes faites, en cours et prévues`)),
+      h("div", { class: "row" },
+        h("a", { class: "btn", href: `#/calendrier/${decal(-1)}`, "aria-label": "Mois précédent" }, "←"),
+        h("a", { class: "btn", href: "#/calendrier" }, "Aujourd'hui"),
+        h("a", { class: "btn", href: `#/calendrier/${decal(1)}`, "aria-label": "Mois suivant" }, "→"))),
+    cal.lots.length ? h("section", { class: "panel gantt-wrap" },
+      h("div", { class: "gantt" }, entete, lignes),
+      h("div", { class: "row sub" }, legende.map(c => h("span", { class: "leg" }, h("i", { style: `background:${couleurEtape(c)}` }), PHASES[c] || c)),
+        h("span", { class: "leg" }, h("i", { class: "leg-prevu" }), "prévu"), h("span", { class: "leg" }, h("i", { class: "leg-retard" }), "en retard"))) : h("div", { class: "empty" }, "Aucun lot sur ce mois."),
+    echeances.length ? h("section", { class: "panel" }, h("h2", {}, "Échéances et notes du mois"),
+      echeances.map(([d, es]) => h("div", { class: "row", style: "align-items:flex-start;gap:16px" },
+        h("strong", { style: "width:70px;flex:none" }, fmtD(d)),
+        h("div", { style: "display:flex;flex-direction:column;gap:4px;min-width:0" }, es.map(e => h("div", {},
+          h("a", { href: `#/lots/${e.lot.id}` }, e.lot.code), ` · ${e.txt}`, e.com === "probleme" ? h("span", { class: "pill warn", style: "margin-left:6px" }, "à voir") : null)))))) : null,
+  ];
+}
+
+// ---------- réglages : process, étapes, étiquettes ----------
+
+/* URL du panneau Salaisons dans Home Assistant (page parente, même origine), pour les QR codes. */
+function panelBase() {
+  try { const t = window.top.location; if (t.origin === location.origin && t !== location) return t.origin + t.pathname; } catch { /* hors iframe */ }
+  return location.origin + location.pathname;
+}
+
+async function viewReglages() {
+  const reg = await api("reglages");
+  const detecte = panelBase();
+  async function save(e) {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api("reglages", { method: "PUT", body: { url_base: f.url.value.trim(), etiquette_largeur_mm: num(f.lw.value), etiquette_hauteur_mm: num(f.lh.value), etiquette_planche: f.planche.checked } });
+      toast("Réglages enregistrés");
+    } catch (err) { toast(err.message, true); }
+  }
+  const lien = (href, t, d) => h("a", { class: "card", href }, h("div", { class: "t" }, t), h("div", { class: "sub" }, d));
+  return [
+    h("div", { class: "head" }, h("h1", {}, "Réglages")),
+    h("div", { class: "grid" },
+      lien("#/process", "Process", "Les étapes et durées de chaque produit (coppa, saucisson…)."),
+      lien("#/etapes", "Étapes", "La liste des étapes proposées dans « Passer à l'étape suivante »."),
+      lien("#/produits", "Produits", "Photos par défaut, codes de lot, nouveaux produits."),
+      lien("#/ingredients", "Ingrédients", "Catalogue et doses maximales.")),
+    h("form", { class: "panel", style: "margin-top:20px", onsubmit: save },
+      h("h2", {}, "Étiquettes"),
+      h("div", { class: "fields" },
+        h("label", {}, "Largeur (mm)", h("input", { name: "lw", inputmode: "decimal", value: reg.etiquette_largeur_mm })),
+        h("label", {}, "Hauteur (mm)", h("input", { name: "lh", inputmode: "decimal", value: reg.etiquette_hauteur_mm }))),
+      h("label", { class: "check" }, h("input", { type: "checkbox", name: "planche", checked: reg.etiquette_planche === "1" }), "Planche A4 (sinon une étiquette par page, pour une imprimante à rouleau)"),
+      h("label", {}, "Adresse ouverte par le QR code",
+        h("input", { name: "url", value: reg.url_base, placeholder: detecte })),
+      h("div", { class: "sub" }, "Laisse vide pour utiliser l'adresse actuelle de Home Assistant (", h("code", {}, detecte), "). Pour scanner depuis l'extérieur, mets l'adresse externe du panneau Salaisons, par exemple celle de Nabu Casa."),
+      h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"))),
+  ];
+}
+
+async function viewEtapes() {
+  const list = await api("etapes");
+  const tbody = h("tbody");
+  function line(t) {
+    const s = { libelle: t?.libelle ?? "", ordre: t?.ordre ?? "", actif: t ? !!t.actif : true, pesee: t ? !!t.pesee : false };
+    async function save() {
+      const body = { libelle: s.libelle, ordre: num(s.ordre) != null ? Math.round(num(s.ordre)) : null, actif: s.actif, pesee: s.pesee };
+      try { await api(t ? `etapes/${t.code}` : "etapes", { method: t ? "PUT" : "POST", body }); toast("Enregistré"); await chargerEtapes(); route(); }
+      catch (err) { toast(err.message, true); }
+    }
+    async function del() {
+      if (!confirm(`Supprimer l'étape « ${t.libelle} » ?`)) return;
+      try { await api(`etapes/${t.code}`, { method: "DELETE" }); toast("Étape supprimée"); await chargerEtapes(); route(); } catch (err) { toast(err.message, true); }
+    }
+    return h("tr", {},
+      h("td", {}, h("input", { value: s.ordre, inputmode: "numeric", style: "width:80px", "aria-label": "Ordre", placeholder: "auto", oninput: e => (s.ordre = e.target.value) })),
+      h("td", {}, h("input", { value: s.libelle, placeholder: t ? "" : "Nouvelle étape, ex. Bridage", "aria-label": "Nom", oninput: e => (s.libelle = e.target.value) })),
+      h("td", {}, h("input", { type: "checkbox", checked: s.pesee, "aria-label": "Demander une pesée", style: "width:20px;height:20px", onchange: e => (s.pesee = e.target.checked) })),
+      h("td", {}, h("input", { type: "checkbox", checked: s.actif, "aria-label": "Active", style: "width:20px;height:20px", onchange: e => (s.actif = e.target.checked) })),
+      h("td", { class: "num muted" }, t ? t.utilisations : ""),
+      h("td", { class: "num", style: "white-space:nowrap" }, h("button", { type: "button", class: "btn sm" + (t ? "" : " pri"), onclick: save }, t ? "Enregistrer" : "Ajouter"),
+        t && !t.systeme && !t.utilisations ? h("button", { type: "button", class: "btn sm danger", style: "margin-left:6px", onclick: del }, "Supprimer") : null));
+  }
+  tbody.append(...list.map(line), line(null));
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Étapes"),
+      h("div", { class: "sub" }, "Liste proposée dans « Passer à l'étape suivante » (lots sans process) et dans les process. L'ordre fixe l'enchaînement : un lot sans process propose les étapes placées après l'étape en cours. Une étape désactivée n'est plus proposée."))),
+    h("section", { class: "panel", style: "overflow-x:auto" },
+      h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Ordre"), h("th", {}, "Nom"), h("th", {}, "Pesée"), h("th", {}, "Active"), h("th", { class: "num" }, "Utilisée"), h("th", {}))), tbody)),
+  ];
+}
+
+async function viewProcessList() {
+  const ps = await api("process");
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, "Process"), h("div", { class: "sub" }, "Un process enchaîne les étapes d'un produit dans l'ordre, avec leur durée. Un lot qui suit un process se voit proposer l'étape suivante, avec sa date prévue.")),
+      h("a", { class: "btn pri", href: "#/process/nouveau" }, "Nouveau process")),
+    ps.length ? h("div", { class: "grid" }, ps.map(p => h("a", { class: "card", href: `#/process/${p.id}` },
+      h("div", { class: "row" }, p.type_libelle ? h("span", { class: "pill" }, p.type_libelle) : null, h("span", { class: "sub" }, `${p.nb_lots} lot${p.nb_lots > 1 ? "s" : ""}`),
+        p.actif ? null : h("span", { class: "pill warn" }, "inactif")),
+      h("div", { class: "t" }, p.nom),
+      h("ol", { class: "steps" }, p.etapes.map(e => h("li", {}, e.libelle, h("span", { class: "sub" }, ` · ${dureeTexte(e)}`)))))))
+      : h("div", { class: "empty" }, "Aucun process."),
+  ];
+}
+
+async function viewProcessForm(id) {
+  const [types, ets, p] = await Promise.all([api("types"), api("etapes"), id ? api(`process/${id}`) : null]);
+  const st = { etapes: p ? p.etapes.map(e => ({ ...e })) : [{ etape_code: ets[0]?.code, duree_mode: "libre" }] };
+  const box = h("div", { style: "display:flex;flex-direction:column;gap:10px" });
+  function draw() {
+    box.replaceChildren(...st.etapes.map((e, i) => h("div", { class: "proc-step" },
+      h("span", { class: "proc-num" }, i + 1),
+      h("select", { "aria-label": "Étape", onchange: ev => (e.etape_code = ev.target.value) },
+        ets.filter(t => t.actif || t.code === e.etape_code).map(t => h("option", { value: t.code, selected: t.code === e.etape_code }, t.libelle))),
+      h("select", { "aria-label": "Durée", onchange: ev => { e.duree_mode = ev.target.value; draw(); } },
+        Object.entries(MODES_DUREE).map(([k, v]) => h("option", { value: k, selected: k === e.duree_mode }, v))),
+      ["fixe", "par_kg"].includes(e.duree_mode) ? h("label", { class: "mini" }, e.duree_mode === "fixe" ? "jours" : "j/kg", h("input", { inputmode: "decimal", value: e.duree_valeur ?? "", style: "width:80px", oninput: ev => (e.duree_valeur = num(ev.target.value)) })) : null,
+      e.duree_mode !== "libre" ? h("label", { class: "mini" }, "min. (j)", h("input", { inputmode: "decimal", value: e.duree_min ?? "", placeholder: "—", style: "width:80px", oninput: ev => (e.duree_min = num(ev.target.value)) })) : null,
+      h("input", { value: e.consigne ?? "", placeholder: "Consigne (facultatif) : 13 °C, 75 % HR…", style: "flex:1 1 200px", "aria-label": "Consigne", oninput: ev => (e.consigne = ev.target.value || null) }),
+      h("span", { class: "proc-btns" },
+        h("button", { type: "button", class: "btn sm icon", "aria-label": "Monter", disabled: i === 0, onclick: () => { [st.etapes[i - 1], st.etapes[i]] = [st.etapes[i], st.etapes[i - 1]]; draw(); } }, "↑"),
+        h("button", { type: "button", class: "btn sm icon", "aria-label": "Descendre", disabled: i === st.etapes.length - 1, onclick: () => { [st.etapes[i + 1], st.etapes[i]] = [st.etapes[i], st.etapes[i + 1]]; draw(); } }, "↓"),
+        h("button", { type: "button", class: "btn sm icon", "aria-label": "Retirer l'étape", disabled: st.etapes.length === 1, onclick: () => { st.etapes.splice(i, 1); draw(); } }, "×")))));
+  }
+  async function submit(ev) {
+    ev.preventDefault();
+    const f = ev.target;
+    const body = { nom: f.nom.value, produit_type_id: f.type.value ? +f.type.value : null, notes: f.notes.value || null, actif: f.actif.checked,
+      etapes: st.etapes.map(e => ({ etape_code: e.etape_code, duree_mode: e.duree_mode, duree_valeur: ["fixe", "par_kg"].includes(e.duree_mode) ? e.duree_valeur : null, duree_min: e.duree_mode === "libre" ? null : e.duree_min || null, consigne: e.consigne || null })) };
+    try { await api(p ? `process/${p.id}` : "process", { method: p ? "PUT" : "POST", body }); toast("Process enregistré"); location.hash = "#/process"; }
+    catch (err) { toast(err.message, true); }
+  }
+  async function remove() {
+    if (!confirm(`Supprimer le process « ${p.nom} » ?`)) return;
+    try { await api(`process/${p.id}`, { method: "DELETE" }); toast("Process supprimé"); location.hash = "#/process"; } catch (err) { toast(err.message, true); }
+  }
+  draw();
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, p ? p.nom : "Nouveau process"),
+      p && p.nb_lots ? h("div", { class: "sub" }, `${p.nb_lots} lot${p.nb_lots > 1 ? "s" : ""} suivent ce process : une modification s'applique à leurs prochaines étapes.`) : null)),
+    h("form", { class: "panel", onsubmit: submit },
+      h("div", { class: "fields" },
+        h("label", {}, "Nom", h("input", { name: "nom", required: true, value: p?.nom ?? "", placeholder: "ex. Coppa" })),
+        h("label", {}, "Produit", h("select", { name: "type" }, h("option", { value: "" }, "—"), types.map(t => h("option", { value: t.id, selected: p?.produit_type_id === t.id }, t.libelle))))),
+      h("div", {}, h("h2", {}, "Étapes, dans l'ordre"),
+        h("div", { class: "sub", style: "margin:-6px 0 12px" }, "« Règle de salage » reprend les jours/kg ou jours/cm de la recette du lot. « Jusqu'à l'objectif de perte » utilise la date estimée d'après la vitesse de perte ; le minimum sert de prévision tant qu'il n'y a pas de mesure."),
+        box,
+        h("div", { class: "row", style: "margin-top:10px" },
+          h("button", { type: "button", class: "btn sm", onclick: () => { st.etapes.push({ etape_code: ets.find(t => t.actif)?.code, duree_mode: "libre" }); draw(); } }, "+ Ajouter une étape"),
+          h("a", { href: "#/etapes", class: "sub" }, "Modifier la liste des étapes"))),
+      h("label", { class: "check" }, h("input", { type: "checkbox", name: "actif", checked: p ? !!p.actif : true }), "Process actif (proposé à la création des lots)"),
+      h("label", {}, "Notes", h("textarea", { name: "notes", value: p?.notes ?? "" })),
+      h("div", { class: "row" },
+        h("button", { class: "btn pri", type: "submit" }, "Enregistrer"),
+        h("a", { class: "btn", href: "#/process" }, "Annuler"),
+        p && !p.nb_lots ? h("button", { type: "button", class: "btn danger", style: "margin-left:auto", onclick: remove }, "Supprimer") : null)),
+  ];
+}
+
 // ---------- routeur ----------
 const ROUTES = [
   [/^#?\/?$/, viewLots, "lots"],
@@ -618,9 +1067,16 @@ const ROUTES = [
   [/^#\/recettes$/, viewRecettes, "recettes"],
   [/^#\/recettes\/nouveau$/, () => viewRecetteForm(null), "recettes"],
   [/^#\/recettes\/(\d+)$/, viewRecetteForm, "recettes"],
-  [/^#\/ingredients$/, viewIngredients, "ingredients"],
   [/^#\/cave$/, viewCave, "cave"],
-  [/^#\/produits$/, viewProduits, "produits"],
+  [/^#\/produits$/, viewProduits, "reglages"],
+  [/^#\/ingredients$/, viewIngredients, "reglages"],
+  [/^#\/historique$/, viewHistorique, "historique"],
+  [/^#\/calendrier(?:\/(\d{4}-\d{2}))?$/, viewCalendrier, "calendrier"],
+  [/^#\/reglages$/, viewReglages, "reglages"],
+  [/^#\/etapes$/, viewEtapes, "reglages"],
+  [/^#\/process$/, viewProcessList, "reglages"],
+  [/^#\/process\/nouveau$/, () => viewProcessForm(null), "reglages"],
+  [/^#\/process\/(\d+)$/, viewProcessForm, "reglages"],
 ];
 
 async function route() {
@@ -636,5 +1092,21 @@ async function route() {
   window.scrollTo(0, 0);
 }
 
+/* QR code scanné : la page Home Assistant est ouverte avec ?lot=CODE ; on ouvre la fiche du lot. */
+async function lienQR() {
+  let t;
+  try { t = window.top.location; if (t.origin !== location.origin) return; } catch { return; }
+  const q = new URLSearchParams(t.search || location.search);
+  const code = q.get("lot");
+  if (!code) return;
+  try {
+    const { id } = await api(`lot-par-code/${encodeURIComponent(code)}`);
+    location.hash = `#/lots/${id}`;
+    q.delete("lot"); q.delete("piece");
+    const reste = q.toString();
+    window.top.history.replaceState(window.top.history.state, "", t.pathname + (reste ? "?" + reste : "") + t.hash);
+  } catch (e) { toast(`Lot ${code} introuvable`, true); }
+}
+
 window.addEventListener("hashchange", route);
-route();
+chargerEtapes().then(lienQR).then(route);

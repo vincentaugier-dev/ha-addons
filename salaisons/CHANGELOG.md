@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+- Historique des lots : tous les lots en cours et terminés, durée, perte finale et écart à l'objectif, note de dégustation, problèmes ; recherche, filtres, tri ; comparaison par recette.
+- Journal du lot : commentaires datés pendant le process et après (observation, problème, dégustation notée sur 5), rattachés à l'étape en cours et éventuellement à une pièce ; repris dans la fiche PDF.
+- Process : enchaînement d'étapes par produit avec règle de durée (fixe, règle de salage, jours/kg, jusqu'à l'objectif de perte, libre) et minimum ; l'étape suivante est imposée et sa fin prévue calculée ; sortie du process possible. Quatre process d'exemple fournis.
+- Liste des étapes éditable (Réglages → Étapes) : renommer, réordonner, ajouter, demander une pesée, désactiver.
+- Correction des dates et notes d'une étape déjà saisie.
+- Recettes : correction sur place (« Corriger cette version ») ou nouvelle version au choix ; process par défaut.
+- Salage sous vide en jours/kg ou en jours/cm d'épaisseur + n jours ; épaisseur saisie par pièce.
+- Étiquettes PDF avec QR code (lot et pièces), taille réglable, rouleau ou planche A4 ; le QR code ouvre la fiche du lot.
+- Calendrier mensuel : frise des étapes faites, en cours et prévues de chaque lot, échéances et retards.
+- Navigation : Lots en cours, Calendrier, Historique, Recettes, Tour de cave, Réglages.
+- Migration du schéma v5 → v6.
+
 ## 0.5.0
 
 - Cellules de charge : affectation d'une pièce à une cellule (1 à 4) sur la fiche du lot ; collecte automatique des poids depuis Home Assistant, avec rattrapage par l'historique du recorder.
