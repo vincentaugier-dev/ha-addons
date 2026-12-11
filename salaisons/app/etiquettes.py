@@ -90,6 +90,21 @@ LOGO = Path(__file__).parent / "static" / "img" / "etiquette-logo.png"
 def _face_qr(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) -> None:
     """Face « QR » du drapeau : grand QR code, code du lot et numéro de pièce."""
     m = max(1.2, h * 0.05)
+    if h >= w * 0.85:
+        # face presque carrée (ex. 102 × 51 plié) : QR en haut, code dessous
+        k = max(0.55, min(1.6, w / 40))
+        pt = 10 * k
+        cote = min(w - 2 * m, h - 2 * m - pt * 0.5)
+        doc.image(_qr_png(item["qr"]), x=x + (w - cote) / 2, y=y + m, w=cote, h=cote)
+        t = item["lot"]["code"] + (f"  #{item['piece']['numero']}" if item["piece"] else "")
+        doc.set_font("Helvetica", "B", pt)
+        while pt > 4 and doc.get_string_width(_t(t)) > w - 2 * m:
+            pt -= 0.5
+            doc.set_font("Helvetica", "B", pt)
+        doc.set_text_color(0)
+        doc.set_xy(x + m, y + m + cote + 0.5)
+        doc.cell(w - 2 * m, pt * 0.42, _t(t), align="C")
+        return
     cote = min(h - 2 * m, w * 0.58)
     doc.image(_qr_png(item["qr"]), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote)
     tx = x + m + cote + 1.5
@@ -115,9 +130,9 @@ def _face_details(doc: FPDF, x: float, y: float, w: float, h: float, item: dict)
     """Face « détails » du drapeau : logo, nom, lot, date, poids."""
     lot, p = item["lot"], item["piece"]
     m = max(1.2, h * 0.05)
-    k = max(0.55, min(1.6, h / 30))
-    lh = h * 0.28
-    lw = lh * 368 / 261
+    k = max(0.55, min(1.6, h / 30, w / 40))
+    lw = min(w * 0.34, h * 0.28 * 368 / 261)
+    lh = lw * 261 / 368
     if LOGO.exists():
         doc.image(str(LOGO), x=x + m, y=y + m, w=lw, h=lh)
     tx, tw = x + m + lw + 1.5, w - 2 * m - lw - 1.5
@@ -130,10 +145,9 @@ def _face_details(doc: FPDF, x: float, y: float, w: float, h: float, item: dict)
         doc.cell(tw, 9 * k * 0.4, l)
         cy += 9 * k * 0.4
     cy = max(cy, y + m + lh) + 0.8
-    lignes = [f"Lot {lot['code']}" + (f"  -  pièce #{p['numero']}" if p else f"  -  {len(lot['pieces'])} pièces"),
-              f"Début {_d(lot['cree_le'])}"]
-    lignes.append(f"Départ {_g(p['poids_depart_g'])}  -  cible {_g(p['cible_g'])}" if p
-                  else f"Départ {_g(lot['poids_total_g'])}  -  objectif -{lot['objectif_perte_pct']:g} %")
+    lignes = [f"Lot {lot['code']}" + (f" - pièce #{p['numero']}" if p else ""), f"Début {_d(lot['cree_le'])}"]
+    lignes += [f"Départ {_g(p['poids_depart_g'])}", f"Cible {_g(p['cible_g'])}"] if p else \
+        [f"{len(lot['pieces'])} pièces - {_g(lot['poids_total_g'])}", f"Objectif -{lot['objectif_perte_pct']:g} %"]
     pt = 7 * k
     doc.set_font("Helvetica", "", pt)
     for l in lignes:

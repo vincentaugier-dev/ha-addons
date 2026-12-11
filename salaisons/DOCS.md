@@ -65,8 +65,8 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 
 ### Étiquettes et QR code
 
-- **Réglages → Étiquettes** : taille de l'étiquette en mm (50 × 30 par défaut). Par défaut, une étiquette par page pour une imprimante à rouleau ; cochez *Planche A4* pour imprimer sur des planches d'étiquettes.
-- **Drapeau** : pour accrocher l'étiquette au fil de suspension. D'un côté du pli central en pointillé, le QR code avec le code du lot et le numéro de pièce ; de l'autre, le logo, le nom de la recette, le lot, la date de début et les poids (6 mm laissés libres pour le fil). Pliez l'étiquette en deux autour du fil, faces collantes l'une contre l'autre : une face de chaque côté. Exemple avec une Brother QL : étiquettes DK-11201 (29 × 90 mm), réglage 90 × 29.
+- **Réglages → Étiquettes** : taille de l'étiquette en mm (102 × 51, en drapeau, par défaut). Par défaut, une étiquette par page pour une imprimante à rouleau ; cochez *Planche A4* pour imprimer sur des planches d'étiquettes.
+- **Drapeau** : pour accrocher l'étiquette au fil de suspension. D'un côté du pli central en pointillé, le QR code avec le code du lot et le numéro de pièce ; de l'autre, le logo, le nom de la recette, le lot, la date de début et les poids (6 mm laissés libres pour le fil). Pliez l'étiquette en deux autour du fil, faces collantes l'une contre l'autre : une face de chaque côté. Formats testés : 102 × 51 mm (QR code agrandi au-dessus du code) et 90 × 29 mm.
 - Le QR code contient l'adresse du panneau Salaisons dans Home Assistant suivie de `?lot=CODE` : en l'ouvrant, l'app affiche directement la fiche du lot. Par défaut l'adresse est celle utilisée pour ouvrir l'app ; pour scanner depuis l'extérieur de la maison, indiquez dans *Adresse ouverte par le QR code* l'adresse externe du panneau (Nabu Casa ou votre domaine). Il faut être connecté à Home Assistant pour voir la fiche.
 
 ### Photos et produits
@@ -199,8 +199,8 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 
 ### Labels and QR code
 
-- **Réglages → Étiquettes**: label size in mm (50 × 30 by default). One label per page for a roll printer by default; tick *Planche A4* to print on A4 label sheets.
-- **Flag** (*Drapeau*): to hang the label on the hanging string. One side of the dotted centre fold holds the QR code with the batch code and piece number; the other holds the logo, recipe name, batch, start date and weights (6 mm left free for the string). Fold the label around the string, adhesive sides together: one face on each side. Example with a Brother QL: DK-11201 labels (29 × 90 mm), set 90 × 29.
+- **Réglages → Étiquettes**: label size in mm (102 × 51, flag layout, by default). One label per page for a roll printer by default; tick *Planche A4* to print on A4 label sheets.
+- **Flag** (*Drapeau*): to hang the label on the hanging string. One side of the dotted centre fold holds the QR code with the batch code and piece number; the other holds the logo, recipe name, batch, start date and weights (6 mm left free for the string). Fold the label around the string, adhesive sides together: one face on each side. Tested sizes: 102 × 51 mm (larger QR code above the code) and 90 × 29 mm.
 - The QR code holds the address of the Salaisons panel in Home Assistant followed by `?lot=CODE`: opening it takes the app straight to the batch page. By default the address is the one used to open the app; to scan from outside your home, enter the panel's external address (Nabu Casa or your own domain) in *Adresse ouverte par le QR code*. You must be signed in to Home Assistant to see the page.
 
 ### Photos and products
