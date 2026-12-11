@@ -2,7 +2,7 @@
 
 ## 0.6.1
 
-- Étiquettes « drapeau » : contenu en double de part et d'autre d'un pli central, pour plier l'étiquette autour du fil de suspension (ex. 90 × 29 mm).
+- Étiquettes « drapeau » à plier autour du fil de suspension (ex. 90 × 29 mm) : QR code, code du lot et numéro de pièce d'un côté ; logo, recette, lot, date de début et poids de l'autre.
 
 ## 0.6.0
 

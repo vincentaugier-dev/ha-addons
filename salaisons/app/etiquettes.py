@@ -4,6 +4,7 @@ Deux mises en page : une étiquette par page, à la taille du rouleau (imprimant
 planche A4 découpée en étiquettes de la même taille.
 """
 import io
+from pathlib import Path
 
 import segno
 from fpdf import FPDF
@@ -83,15 +84,78 @@ def _etiquette(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) ->
 PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
 
 
+LOGO = Path(__file__).parent / "static" / "img" / "etiquette-logo.png"
+
+
+def _face_qr(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) -> None:
+    """Face « QR » du drapeau : grand QR code, code du lot et numéro de pièce."""
+    m = max(1.2, h * 0.05)
+    cote = min(h - 2 * m, w * 0.58)
+    doc.image(_qr_png(item["qr"]), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote)
+    tx = x + m + cote + 1.5
+    tw = x + w - m - tx
+    k = max(0.55, min(1.6, h / 30))
+    lignes = [(item["lot"]["code"], "B", 8.5 * k)]
+    if item["piece"]:
+        lignes.append((f"#{item['piece']['numero']}", "B", 14 * k))
+    total = sum(pt * 0.42 for _, _, pt in lignes)
+    cy = y + (h - total) / 2
+    doc.set_text_color(0)
+    for t, st, pt in lignes:
+        doc.set_font("Helvetica", st, pt)
+        while pt > 4 and doc.get_string_width(_t(t)) > tw:      # réduire plutôt que tronquer le code
+            pt -= 0.5
+            doc.set_font("Helvetica", st, pt)
+        doc.set_xy(tx, cy)
+        doc.cell(tw, pt * 0.42, _ajuster(doc, t, tw))
+        cy += pt * 0.42
+
+
+def _face_details(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) -> None:
+    """Face « détails » du drapeau : logo, nom, lot, date, poids."""
+    lot, p = item["lot"], item["piece"]
+    m = max(1.2, h * 0.05)
+    k = max(0.55, min(1.6, h / 30))
+    lh = h * 0.28
+    lw = lh * 368 / 261
+    if LOGO.exists():
+        doc.image(str(LOGO), x=x + m, y=y + m, w=lw, h=lh)
+    tx, tw = x + m + lw + 1.5, w - 2 * m - lw - 1.5
+    doc.set_text_color(0)
+    doc.set_font("Helvetica", "B", 9 * k)
+    nom = _decouper(doc, lot["recette_nom"], tw, 2)
+    cy = y + m + max(0, (lh - len(nom) * 9 * k * 0.4) / 2)
+    for l in nom:
+        doc.set_xy(tx, cy)
+        doc.cell(tw, 9 * k * 0.4, l)
+        cy += 9 * k * 0.4
+    cy = max(cy, y + m + lh) + 0.8
+    lignes = [f"Lot {lot['code']}" + (f"  -  pièce #{p['numero']}" if p else f"  -  {len(lot['pieces'])} pièces"),
+              f"Début {_d(lot['cree_le'])}"]
+    lignes.append(f"Départ {_g(p['poids_depart_g'])}  -  cible {_g(p['cible_g'])}" if p
+                  else f"Départ {_g(lot['poids_total_g'])}  -  objectif -{lot['objectif_perte_pct']:g} %")
+    pt = 7 * k
+    doc.set_font("Helvetica", "", pt)
+    for l in lignes:
+        if cy + pt * 0.42 > y + h - m * 0.5:
+            break
+        doc.set_xy(x + m, cy)
+        doc.cell(w - 2 * m, pt * 0.42, _ajuster(doc, l, w - 2 * m))
+        cy += pt * 0.42
+
+
+PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
+
+
 def _poser(doc: FPDF, x: float, y: float, w: float, h: float, item: dict, drapeau: bool) -> None:
-    """Étiquette simple, ou drapeau : le contenu en double, de part et d'autre d'un pli central.
-    Pliée en deux autour du fil (pli vertical), les deux moitiés se lisent à l'endroit, une de chaque côté."""
+    """Étiquette simple, ou drapeau : QR code d'un côté du pli central, logo et détails de l'autre.
+    Pliée en deux autour du fil (pli vertical), chaque face se lit à l'endroit."""
     if not drapeau:
         _etiquette(doc, x, y, w, h, item)
         return
     demi = (w - PLI) / 2
-    _etiquette(doc, x, y, demi, h, item)
-    _etiquette(doc, x + demi + PLI, y, demi, h, item)
+    _face_qr(doc, x, y, demi, h, item)
+    _face_details(doc, x + demi + PLI, y, demi, h, item)
     doc.set_draw_color(170)
     doc.set_line_width(0.15)
     doc.set_dash_pattern(dash=1, gap=1.2)

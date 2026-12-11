@@ -951,7 +951,7 @@ async function viewReglages() {
         h("label", {}, "Largeur (mm)", h("input", { name: "lw", inputmode: "decimal", value: reg.etiquette_largeur_mm })),
         h("label", {}, "Hauteur (mm)", h("input", { name: "lh", inputmode: "decimal", value: reg.etiquette_hauteur_mm }))),
       h("label", { class: "check" }, h("input", { type: "checkbox", name: "planche", checked: reg.etiquette_planche === "1" }), "Planche A4 (sinon une étiquette par page, pour une imprimante à rouleau)"),
-      h("label", { class: "check" }, h("input", { type: "checkbox", name: "drapeau", checked: reg.etiquette_drapeau === "1" }), "Drapeau : contenu en double, à plier en deux autour du fil (ex. 90 × 29 mm)"),
+      h("label", { class: "check" }, h("input", { type: "checkbox", name: "drapeau", checked: reg.etiquette_drapeau === "1" }), "Drapeau à plier autour du fil : QR code d'un côté, logo et détails de l'autre (ex. 90 × 29 mm)"),
       h("label", {}, "Adresse ouverte par le QR code",
         h("input", { name: "url", value: reg.url_base, placeholder: detecte })),
       h("div", { class: "sub" }, "Laisse vide pour utiliser l'adresse actuelle de Home Assistant (", h("code", {}, detecte), "). Pour scanner depuis l'extérieur, mets l'adresse externe du panneau Salaisons, par exemple celle de Nabu Casa."),
