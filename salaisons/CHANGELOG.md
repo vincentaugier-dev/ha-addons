@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Cartes et fiche des lots : le produit (Coppa, Magret séché…) en titre, le nom de la recette en petit.
+
 ## 0.7.0
 
 - Conditions de cave : température et hygrométrie lues sur les capteurs Home Assistant choisis (Réglages → Cave et alertes), graphique sur la fiche du lot à côté de la courbe de perte, bilan pendant la sèche (moyennes, temps dans la consigne).

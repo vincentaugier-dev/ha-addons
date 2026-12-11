@@ -151,11 +151,11 @@ function lotCard(l) {
   }
   return h("a", { class: "card has-img", href: `#/lots/${l.id}` },
     img(l.image.thumb, "", "card-img"),
-    h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code),
+    h("div", { class: "row" }, h("span", { class: "sub" }, l.code),
       l.commentaires.some(c => c.categorie === "probleme") ? h("span", { class: "pill warn" }, "problème signalé") : null,
       (ALERTES_LOT[l.id] || 0) ? h("span", { class: "pill warn" }, `${ALERTES_LOT[l.id]} alerte${ALERTES_LOT[l.id] > 1 ? "s" : ""}`) : null),
-    h("div", { class: "t" }, `${l.recette_nom}`),
-    h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)} · v${l.recette_version}`),
+    h("div", { class: "t" }, l.type_libelle),
+    h("div", { class: "sub" }, h("strong", {}, l.recette_nom), ` v${l.recette_version} · ${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)}`),
     h("div", { class: "row" }, h("span", {}, ph ? PHASES[ph.type] || ph.type : "Terminé"), fin, perteMoy(l) != null ? h("span", { class: "pill" }, `−${fmtN(perteMoy(l))} %`) : null));
 }
 
@@ -205,10 +205,10 @@ async function viewLot(id) {
       l.image.source !== "lot" ? h("span", { class: "hero-note" }, l.image.source === "type" ? `Photo par défaut · ${l.type_libelle}` : "Illustration") : null),
     h("div", { class: "head" },
       h("div", {},
-        h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`),
+        h("div", { class: "row" }, h("span", { class: "sub" }, `${l.code} · démarré le ${fmtD(l.cree_le.slice(0, 10))}`),
           l.statut === "termine" ? h("span", { class: "pill acc" }, `Terminé le ${fmtD(l.termine_le)}`) : null),
-        h("h1", {}, l.recette_nom),
-        h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `Recette v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} % · `,
+        h("h1", {}, l.type_libelle),
+        h("div", { class: "sub" }, h("a", { href: `#/recettes/${l.recette_id}` }, `${l.recette_nom} v${l.recette_version}`), ` · objectif −${fmtN(l.objectif_perte_pct)} % · `,
           l.process_nom ? h("a", { href: `#/process/${l.process_id}` }, `process ${l.process_nom}`) : "étapes libres")),
       h("div", { class: "row" },
         h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener", title: "Une étiquette par pièce" }, "Étiquettes QR"),
