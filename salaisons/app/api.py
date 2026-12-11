@@ -627,6 +627,87 @@ def corriger_phase(phid: int, body: PhaseIn) -> dict:
         return _lot(c, ph["lot_id"])
 
 
+class PieceEditIn(BaseModel):
+    id: int | None = None                            # None : nouvelle pièce
+    poids_g: float = Field(gt=0, le=20000)
+    epaisseur_cm: float | None = Field(default=None, gt=0, le=40)
+
+
+class LotEditIn(BaseModel):
+    debut: Date
+    notes: str | None = None
+    recette_id: int | None = None                    # autre recette (ou version) du même type de produit
+    pieces: list[PieceEditIn] = Field(min_length=1, max_length=60)
+
+
+@router.put("/lots/{lid}")
+def modifier_lot(lid: int, body: LotEditIn) -> dict:
+    """Corriger un lot : date de début, notes, recette, poids et épaisseurs des pièces.
+    Les pièces absentes de la liste sont supprimées avec leurs pesées ; le code du lot ne change pas."""
+    with db.connect() as c:
+        lot = _lot(c, lid)
+        ancien_debut = lot["cree_le"][:10]
+        if body.recette_id and body.recette_id != lot["recette_id"]:
+            rec = _recette(c, body.recette_id)
+            ancien = c.execute("SELECT produit_type_id FROM recette WHERE id=?", (lot["recette_id"],)).fetchone()[0]
+            if rec["produit_type_id"] != ancien:
+                raise HTTPException(422, "La recette doit être du même type de produit")
+            c.execute("UPDATE lot SET recette_id=? WHERE id=?", (rec["id"], lid))
+        premiere = lot["phases"][0] if lot["phases"] else None
+        if premiere and body.debut.isoformat() != ancien_debut:
+            if premiere["fin"] and premiere["fin"][:10] < body.debut.isoformat():
+                raise HTTPException(422, "Début après la fin de la première étape")
+            if premiere["debut"][:10] == ancien_debut:
+                c.execute("UPDATE phase SET debut=? WHERE id=?", (body.debut.isoformat(), premiere["id"]))
+        c.execute("UPDATE lot SET cree_le=?, notes=? WHERE id=?", (body.debut.isoformat(), body.notes, lid))
+        existantes = {p["id"]: p for p in lot["pieces"]}
+        if {p.id for p in body.pieces if p.id is not None} - set(existantes):
+            raise HTTPException(422, "Pièce hors du lot")
+        gardees = {p.id for p in body.pieces if p.id is not None}
+        for pid in set(existantes) - gardees:
+            c.execute("DELETE FROM piece WHERE id=?", (pid,))
+        numero = max(p["numero"] for p in lot["pieces"])
+        for p in body.pieces:
+            if p.id is None:
+                numero += 1
+                c.execute("INSERT INTO piece (lot_id, numero, poids_depart_g, epaisseur_cm) VALUES (?,?,?,?)",
+                          (lid, numero, p.poids_g, p.epaisseur_cm))
+            else:
+                c.execute("UPDATE piece SET poids_depart_g=?, epaisseur_cm=? WHERE id=?", (p.poids_g, p.epaisseur_cm, p.id))
+        # durée prévue de l'étape en cours recalculée (salage selon poids/épaisseur)
+        lot = _lot(c, lid)
+        cur = lot["phase_courante"]
+        if cur and not cur["fin"]:
+            j = None
+            if cur.get("process_ordre") is not None and lot["process"]:
+                st = next((e for e in lot["process"]["etapes"] if e["ordre"] == cur["process_ordre"]), None)
+                j = etapes.duree_etape(st, lot, lot["pieces"]) if st else None
+            elif cur["type"] == "salage_sous_vide" and lot["salage"]:
+                js = [p["jours_salage"] for p in lot["pieces"] if p["jours_salage"]]
+                j = max(js) if js else None
+            if j is not None:
+                c.execute("UPDATE phase SET fin_prevue=? WHERE id=?",
+                          ((date.fromisoformat(cur["debut"][:10]) + timedelta(days=j)).isoformat(), cur["id"]))
+        return _lot(c, lid)
+
+
+class NomIn(BaseModel):
+    nom: str = Field(min_length=1, max_length=80)
+
+
+@router.put("/recettes/{rid}/nom")
+def renommer_recette(rid: int, body: NomIn) -> dict:
+    """Renomme la recette et toutes ses versions."""
+    nom = body.nom.strip()
+    with db.connect() as c:
+        old = _recette(c, rid)
+        if nom != old["nom"]:
+            if c.execute("SELECT 1 FROM recette WHERE nom=?", (nom,)).fetchone():
+                raise HTTPException(409, f"Une recette « {nom} » existe déjà")
+            c.execute("UPDATE recette SET nom=? WHERE nom=?", (nom, old["nom"]))
+        return _recette(c, rid)
+
+
 # ---------- pesées (tour de cave) ----------
 
 class PeseeIn(BaseModel):

@@ -16,7 +16,12 @@ CATEGORIES = ("observation", "probleme", "degustation")
 
 # ---------- réglages ----------
 
-REGLAGES = {"url_base": "", "etiquette_largeur_mm": "90", "etiquette_hauteur_mm": "29", "etiquette_planche": "0", "etiquette_drapeau": "1"}
+REGLAGES = {"url_base": "", "etiquette_largeur_mm": "90", "etiquette_hauteur_mm": "29", "etiquette_planche": "0", "etiquette_drapeau": "1",
+            # cave et alertes
+            "capteur_temperature": "", "capteur_humidite": "", "consigne_temperature": "", "consigne_humidite": "",
+            "alerte_vitesse_max": "1.5", "alerte_vitesse_min": "0.1", "alerte_ecart_temperature": "2",
+            "alerte_ecart_humidite": "5", "alerte_duree_hors_consigne": "60", "alerte_cellule_muette_h": "3",
+            "notification_service": "", "notification_niveau": "info"}
 
 
 def reglages(c) -> dict:
@@ -31,6 +36,18 @@ class ReglagesIn(BaseModel):
     etiquette_hauteur_mm: float | None = Field(default=None, ge=12, le=150)
     etiquette_planche: bool | None = None
     etiquette_drapeau: bool | None = None
+    capteur_temperature: str | None = Field(default=None, max_length=120)
+    capteur_humidite: str | None = Field(default=None, max_length=120)
+    consigne_temperature: str | None = Field(default=None, max_length=10)
+    consigne_humidite: str | None = Field(default=None, max_length=10)
+    alerte_vitesse_max: str | None = Field(default=None, max_length=10)
+    alerte_vitesse_min: str | None = Field(default=None, max_length=10)
+    alerte_ecart_temperature: str | None = Field(default=None, max_length=10)
+    alerte_ecart_humidite: str | None = Field(default=None, max_length=10)
+    alerte_duree_hors_consigne: str | None = Field(default=None, max_length=10)
+    alerte_cellule_muette_h: str | None = Field(default=None, max_length=10)
+    notification_service: str | None = Field(default=None, max_length=120)
+    notification_niveau: str | None = Field(default=None, pattern="^(info|attention|alerte)$")
 
 
 @router.get("/reglages")
@@ -43,6 +60,18 @@ def get_reglages() -> dict:
 def put_reglages(body: ReglagesIn) -> dict:
     if body.url_base and not body.url_base.startswith(("http://", "https://")):
         raise HTTPException(422, "L'adresse doit commencer par http:// ou https://")
+    for k in ("consigne_temperature", "consigne_humidite", "alerte_vitesse_max", "alerte_vitesse_min", "alerte_ecart_temperature",
+              "alerte_ecart_humidite", "alerte_duree_hors_consigne", "alerte_cellule_muette_h"):
+        v = getattr(body, k)
+        if v not in (None, ""):
+            try:
+                setattr(body, k, f"{float(v.replace(',', '.')):g}")
+            except ValueError:
+                raise HTTPException(422, f"Valeur numérique attendue : {k}")
+    for k in ("capteur_temperature", "capteur_humidite"):
+        v = getattr(body, k)
+        if v and not v.strip().startswith("sensor."):
+            raise HTTPException(422, "Le capteur doit être une entité sensor.…")
     with db.connect() as c:
         for k, v in body.model_dump(exclude_none=True).items():
             v = ("1" if v else "0") if isinstance(v, bool) else (f"{v:g}" if isinstance(v, float) else v.strip())
@@ -124,8 +153,12 @@ def _jours(a: str | None, b: str | None) -> int | None:
     return (fin - date.fromisoformat(a[:10])).days
 
 
-def resume(lot: dict) -> dict:
+def resume(lot: dict, c=None, reg: dict | None = None) -> dict:
     """Une ligne d'historique : ce qu'il faut pour comparer les lots entre eux."""
+    from .alertes import bilan_climat
+    climat = bilan_climat(c, reg, lot) if c is not None and reg is not None else None
+    nb_alertes = c.execute("SELECT COUNT(*) FROM alerte WHERE lot_id=? AND type IN ('rapide', 'stagnation')",
+                           (lot["id"],)).fetchone()[0] if c is not None else 0
     ps = [p for p in lot["pieces"] if p["perte_pct"] is not None]
     perte = round(sum(p["perte_pct"] for p in ps) / len(ps), 1) if ps else None
     notes = [co["note"] for co in lot["commentaires"] if co["note"]]
@@ -147,13 +180,45 @@ def resume(lot: dict) -> dict:
         "nb_commentaires": len(lot["commentaires"]),
         "nb_problemes": sum(1 for co in lot["commentaires"] if co["categorie"] == "probleme"),
         "dernier_commentaire": lot["commentaires"][-1]["texte"][:140] if lot["commentaires"] else None,
+        "climat": climat, "nb_alertes_seche": nb_alertes,
+        "indicateur": indicateur(lot, perte, notes, climat, nb_alertes),
     }
+
+
+def indicateur(lot: dict, perte, notes: list, climat: dict | None, nb_alertes: int) -> dict | None:
+    """Bon / moyen / mauvais, avec les raisons : conditions de cave pendant la sèche, alertes de sèche,
+    écart à l'objectif (lot terminé), dégustation et problèmes signalés."""
+    niv, raisons = [], []
+    if climat and climat["indicateur"]:
+        niv.append(climat["indicateur"])
+        raisons.append(f"cave dans la consigne {climat['part_consigne']} % du temps de sèche")
+    if nb_alertes:
+        niv.append("moyen")
+        raisons.append(f"{nb_alertes} alerte{'s' if nb_alertes > 1 else ''} de vitesse de sèche")
+    if lot["statut"] == "termine" and perte is not None:
+        e = abs(perte - lot["objectif_perte_pct"])
+        niv.append("bon" if e <= 3 else "moyen" if e <= 6 else "mauvais")
+        raisons.append(f"perte {perte:g} % pour un objectif de {lot['objectif_perte_pct']:g} %".replace(".", ","))
+    if notes:
+        n = sum(notes) / len(notes)
+        niv.append("bon" if n >= 3.5 else "moyen" if n > 2 else "mauvais")
+        raisons.append(f"dégustation {n:.1f}/5".replace(".", ","))
+    pb = sum(1 for co in lot["commentaires"] if co["categorie"] == "probleme")
+    if pb:
+        niv.append("moyen")
+        raisons.append(f"{pb} problème{'s' if pb > 1 else ''} signalé{'s' if pb > 1 else ''}")
+    if not niv:
+        return None
+    ordre = ["bon", "moyen", "mauvais"]
+    tri = sorted(zip(niv, raisons), key=lambda x: -ordre.index(x[0]))     # la raison la plus grave d'abord
+    return {"niveau": tri[0][0], "raisons": [r for _, r in tri]}
 
 
 @router.get("/historique")
 def historique() -> list[dict]:
     with db.connect() as c:
-        return [resume(_lot(c, r[0])) for r in c.execute("SELECT id FROM lot ORDER BY cree_le DESC, id DESC")]
+        reg = reglages(c)
+        return [resume(_lot(c, r[0]), c, reg) for r in c.execute("SELECT id FROM lot ORDER BY cree_le DESC, id DESC").fetchall()]
 
 
 @router.get("/lot-par-code/{code}")

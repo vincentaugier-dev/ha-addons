@@ -12,7 +12,7 @@ a{color:var(--accent)}a:hover{color:var(--accent-2)}
 .top nav a{color:var(--soft);text-decoration:none;padding:10px 14px;border-radius:999px}
 .top nav a.on{background:var(--card);color:var(--text)}
 .ver{color:var(--muted);font-size:12px;text-decoration:none}.ver:hover{color:var(--soft)}
-main{max-width:1200px;margin:0 auto;padding:28px 24px 80px}
+main{max-width:2200px;margin:0 auto;padding:28px clamp(16px,2.5vw,40px) 80px}
 h1{font:600 34px/1.1 var(--serif);margin:0}
 h2{font-size:17px;margin:0 0 12px}
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
@@ -121,3 +121,23 @@ code{font-size:12px;color:var(--soft);word-break:break-all}
 .seg.ouvert{-webkit-mask-image:linear-gradient(to right,#000 40%,transparent);mask-image:linear-gradient(to right,#000 40%,transparent)}
 .leg-retard{box-shadow:inset 0 0 0 2px var(--err);background:var(--muted)}
 .proc-step .mini{flex-direction:row;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+
+/* 0.7.0 — alertes, conditions de cave, indicateur */
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#E8B04A;color:#17130F;font-size:11px;font-weight:700;vertical-align:1px}
+.badge.grave{background:#E05A4F;color:#fff}
+.alertes{display:flex;flex-direction:column;gap:8px;margin:0 0 20px}
+.alertes h2{margin:8px 0 4px}
+.al{display:flex;align-items:flex-start;gap:12px;padding:10px 14px;border-radius:12px;background:#221B16;border:1px solid #3A2E25;border-left:4px solid #8FB8E0}
+.al-attention{border-left-color:#E8B04A}.al-alerte{border-left-color:#E05A4F;background:#2A1A17}
+.al.vue,.al.close{opacity:.65}
+.al-niv{flex:none;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding-top:2px;width:72px;color:#8FB8E0}
+.al-attention .al-niv{color:#E8B04A}.al-alerte .al-niv{color:#E05A4F}
+.al-txt{flex:1;min-width:0}
+.al .btn{flex:none}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:12px}
+.pill.ind-bon{background:#2D4A2B;color:#BFE3B9;border-color:#3F6A3B}
+.pill.ind-moyen{background:#4A3A1C;color:#F2D08A;border-color:#6A5428}
+.pill.ind-mauvais{background:#4A1F1C;color:#F2A49C;border-color:#6A2C27}
+.ind .sub{max-width:180px;margin-left:auto;white-space:normal}
+.panel h3{margin:18px 0 6px;font-size:15px}
+@media (min-width:1500px){.split>.side{flex-basis:380px}}

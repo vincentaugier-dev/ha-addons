@@ -26,6 +26,9 @@ The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar an
 - **Processes** per product: stages in order with a duration rule (fixed, recipe curing rule, days/kg, until the loss target). The next stage is set and its planned date computed.
 - **Log** for each batch: observations, problems and tastings rated out of 5, throughout the process and afterwards.
 - **Batch history** with final loss, gap to target, tasting ratings and problems, plus a **per-recipe comparison**.
+- **Alerts**: drying too fast, loss stalling, drying finished, end of stage, temperature or humidity out of range, silent load cell; Home Assistant and phone notifications.
+- **Cellar conditions**: temperature and humidity read from your Home Assistant sensors, shown on each batch next to the loss curve, with a *good / fair / poor* indicator in the history.
+- **Editable batches** after creation (date, recipe, pieces) and **renamable recipes**.
 - Monthly **calendar** of done, current and planned stages for every batch.
 - **QR labels** (batch and pieces) as PDF, for roll printers or A4 sheets: the QR code opens the batch page.
 - **Pre-drying weighing** when moving to drying: the app shows both **total loss** (from the weight before salting) and **loss during drying**.
@@ -44,6 +47,10 @@ The app runs on your Home Assistant (Home Assistant OS), opens in the sidebar an
 | New batch | Recipe |
 |---|---|
 | ![New batch](docs/img/nouveau-lot.png) | ![Recipe](docs/img/recette.png) |
+
+| History | Alerts |
+|---|---|
+| ![History](docs/img/historique.png) | ![Alerts](docs/img/alertes.png) |
 
 | Products | Ingredients |
 |---|---|
@@ -79,7 +86,7 @@ The dryer's ESPHome firmware (4 cells, LCD), wiring, mounting and calibration ar
 
 ## Roadmap
 
-- Loss-rate alerts (case-hardening risk) and humidity control.
+- Humidity control (humidifier, dehumidifier) from the set-points.
 - English user interface.
 
 ## Contributing

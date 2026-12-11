@@ -69,3 +69,26 @@ def etat(entity_id: str) -> dict | None:
 def publier(entity_id: str, state, attributes: dict) -> None:
     if disponible():
         _req("POST", f"/states/{entity_id}", {"state": state, "attributes": attributes})
+
+
+def service(domaine: str, nom: str, data: dict) -> None:
+    """Appel d'un service HA (notification persistante, notify.mobile_app_…)."""
+    if disponible():
+        _req("POST", f"/services/{urllib.parse.quote(domaine)}/{urllib.parse.quote(nom)}", data)
+
+
+def capteurs() -> dict:
+    """Capteurs de température / d'humidité et services de notification proposés dans les réglages."""
+    if not disponible():
+        return {"temperature": [], "humidite": [], "notify": []}
+    out = {"temperature": [], "humidite": [], "notify": []}
+    for s in _req("GET", "/states") or []:
+        eid, att = s.get("entity_id", ""), s.get("attributes") or {}
+        cls = att.get("device_class")
+        if eid.startswith("sensor.") and cls in ("temperature", "humidity"):
+            out["temperature" if cls == "temperature" else "humidite"].append(
+                {"id": eid, "nom": att.get("friendly_name") or eid, "etat": s.get("state"), "unite": att.get("unit_of_measurement")})
+    for d in _req("GET", "/services") or []:
+        if d.get("domain") == "notify":
+            out["notify"] = sorted(f"notify.{n}" for n in (d.get("services") or {}))
+    return out

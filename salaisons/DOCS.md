@@ -37,8 +37,9 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
    - **terminer** : saisissez la pesée finale ; le lot passe en *Terminé*.
 5. **Pesées** — *Tour de cave* liste toutes les pièces des lots en cours : saisissez les poids du jour (laissez vide ce que vous ne pesez pas) et enregistrez.
 6. **Journal** — sur la fiche du lot, ajoutez des commentaires datés tout au long du process et après : *Observation*, *Problème* (signalé sur la carte du lot et dans l'historique) ou *Dégustation* avec une **note sur 5**. Chaque commentaire retient l'étape en cours à sa date et peut viser une pièce. Ils restent modifiables, même lot terminé.
-7. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées, commentaires, photo.
-8. **Étiquettes QR** — bouton *Étiquettes QR* : un PDF avec une étiquette par pièce (*Étiquette du lot* en fait une seule pour tout le lot) (code du lot, numéro de pièce, recette, date de début, poids de départ, cible) et un **QR code** qui ouvre la fiche du lot dans Home Assistant.
+7. **Modifier** — bouton *Modifier* sur la fiche du lot : date de début, recette (même produit), notes, poids et épaisseur des pièces ; ajout ou retrait de pièces (les pesées d'une pièce retirée sont supprimées). La durée prévue de l'étape en cours est recalculée ; le code du lot ne change pas.
+8. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées, commentaires, photo.
+9. **Étiquettes QR** — bouton *Étiquettes QR* : un PDF avec une étiquette par pièce (*Étiquette du lot* en fait une seule pour tout le lot) (code du lot, numéro de pièce, recette, date de début, poids de départ, cible) et un **QR code** qui ouvre la fiche du lot dans Home Assistant.
 
 ### Process et étapes
 
@@ -57,7 +58,28 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 
 ### Historique
 
-*Historique* liste tous les lots, en cours et terminés : durée totale et durée de sèche, perte finale et **écart à l'objectif**, note de dégustation moyenne, nombre de problèmes et de commentaires. Recherche (code, recette, texte des commentaires), filtres par statut, produit et recette, tri par colonne. Les lignes avec un problème ou une note ≤ 2 sont surlignées. Le tableau *Comparaison par recette* fait les moyennes des lots terminés de chaque recette, toutes versions confondues (les versions utilisées sont indiquées).
+*Historique* liste tous les lots, en cours et terminés : durée totale et durée de sèche, perte finale et **écart à l'objectif**, **conditions de cave pendant la sèche** (température et hygrométrie moyennes, part du temps dans la consigne), **indicateur** *Bon / Moyen / Mauvais*, note de dégustation moyenne, nombre de problèmes et de commentaires. L'indicateur retient le moins bon de ces critères, affichés au survol : temps dans la consigne, alertes de vitesse de sèche, écart à l'objectif d'un lot terminé (≤ 3 points bon, ≤ 6 moyen), note de dégustation, problèmes signalés. Recherche (code, recette, texte des commentaires), filtres par statut, produit et recette, tri par colonne. Les lignes avec un problème ou une note ≤ 2 sont surlignées. Le tableau *Comparaison par recette* fait les moyennes des lots terminés de chaque recette, toutes versions confondues (les versions utilisées sont indiquées).
+
+### Cave et alertes
+
+*Réglages → Cave et alertes* :
+
+- **Capteurs de la cave** : choisissez les entités `sensor.` de température et d'hygrométrie de la cave (la liste propose les capteurs de Home Assistant). Leurs relevés sont copiés à chaque collecte, par tranches de 10 minutes (10 jours d'historique rattrapés au premier passage, selon la durée de conservation du recorder).
+- **Consignes** : température et hygrométrie visées. Les consignes de sèche d'une recette remplacent celles-ci pour ses lots.
+- **Seuils** : écart toléré autour de chaque consigne, durée hors consigne avant alerte, vitesse de sèche maximale et minimale (en points de perte par jour, mesurée sur 72 h par les cellules), délai sans mesure d'une cellule. Un seuil vide coupe l'alerte correspondante.
+
+| Alerte | Niveau | Quand |
+|---|---|---|
+| Sèche trop rapide | Alerte | vitesse > seuil max (risque de croûtage) |
+| Perte qui stagne | Attention | vitesse < seuil min après 3 jours de sèche, objectif non atteint |
+| Sèche terminée | Info | perte moyenne ≥ objectif pendant la sèche |
+| Fin d'étape | Info | fin prévue de l'étape en cours atteinte |
+| Température / hygrométrie | Alerte | toutes les valeurs hors consigne ± écart pendant la durée réglée, avec au moins un lot en sèche |
+| Cellule muette | Attention | une cellule avec une pièce ne mesure plus depuis le délai réglé |
+
+Les alertes sont vérifiées à chaque collecte (*Alertes → Vérifier maintenant* pour le faire tout de suite). Une alerte s'ouvre quand sa condition apparaît et se ferme d'elle-même quand elle disparaît. Chaque nouvelle alerte crée une **notification Home Assistant** ; avec un **service de notification** (ex. `notify.mobile_app_mon_telephone`), elle arrive aussi sur le téléphone, à partir du niveau choisi. Les alertes en cours s'affichent en haut de *Lots* et de la fiche du lot ; l'onglet *Alertes* garde aussi les alertes terminées. *Vu* retire une alerte du compteur.
+
+Sur la fiche du lot, le graphique **Conditions de cave** montre la température et l'hygrométrie depuis le début du lot, sur la même échelle de jours que la courbe de perte, avec les zones de consigne. Le bilan donne les moyennes, minimums et maximums **pendant la sèche** et la part du temps passée dans la consigne : *Bon* à partir de 90 %, *Moyen* à partir de 70 %, *Mauvais* en dessous.
 
 ### Calendrier
 
@@ -111,7 +133,7 @@ Une pesée plus lourde que la précédente de la même pièce est refusée tant 
 
 ### Versions de recette
 
-Une recette se **corrige sur place** : *Corriger cette version* met à jour la version actuelle, y compris pour les lots qui l'utilisent (la date de correction est affichée). Pour garder l'ancienne recette intacte sur les lots déjà faits, *Enregistrer en v2* crée la version suivante et archive l'ancienne ; les nouveaux lots prennent la nouvelle version. Une recette utilisée ne peut pas être supprimée.
+Une recette se **corrige sur place** : *Corriger cette version* met à jour la version actuelle, y compris pour les lots qui l'utilisent (la date de correction est affichée). Pour garder l'ancienne recette intacte sur les lots déjà faits, *Enregistrer en v2* crée la version suivante et archive l'ancienne ; les nouveaux lots prennent la nouvelle version. Une recette utilisée ne peut pas être supprimée. Changer le **nom** renomme la recette et toutes ses versions.
 
 ### Options
 
@@ -132,6 +154,8 @@ La base SQLite et les photos (`/data/photos`) sont dans `/data` de l'app : elles
 
 - **« API injoignable » / page vide** : consultez le journal de l'app (onglet *Journal*), puis redémarrez-la.
 - **La mise à jour n'apparaît pas** : *Apps → Installer une app → ⋮ → Vérifier les mises à jour*, puis rechargez la page (Ctrl+F5).
+- **Pas de courbe « Conditions de cave »** : vérifiez les capteurs dans *Réglages → Cave et alertes* et que le recorder de Home Assistant les enregistre ; les relevés arrivent à la collecte suivante.
+- **Pas de notification sur le téléphone** : le service doit exister dans *Outils de développement → Actions* (ex. `notify.mobile_app_…`) ; vérifiez aussi le niveau choisi.
 - **Revenir à la version précédente** : restaurez la sauvegarde partielle de l'app faite avant la mise à jour.
 
 ---
@@ -171,8 +195,9 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
    - **finish**: enter the final weighing; the batch becomes *Terminé* (done).
 5. **Weighings** — *Tour de cave* lists every piece of the batches in progress: enter today's weights (leave blank what you don't weigh) and save.
 6. **Log** (*Journal*) — on the batch page, add dated comments throughout the process and afterwards: *Observation*, *Problème* (problem, flagged on the batch card and in the history) or *Dégustation* (tasting) with a **rating out of 5**. Each comment records the stage in progress on its date and can target one piece. They stay editable, even after the batch is finished.
-7. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history, comments, photo.
-8. **QR labels** — *Étiquettes QR* button: a PDF with one label per piece (*Étiquette du lot* makes a single one for the whole batch) (batch code, piece number, recipe, start date, starting weight, target) and a **QR code** that opens the batch page in Home Assistant.
+7. **Edit** — *Modifier* button on the batch page: start date, recipe (same product), notes, weight and thickness of the pieces; add or remove pieces (a removed piece's weighings are deleted). The current stage's planned end is recomputed; the batch code does not change.
+8. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history, comments, photo.
+9. **QR labels** — *Étiquettes QR* button: a PDF with one label per piece (*Étiquette du lot* makes a single one for the whole batch) (batch code, piece number, recipe, start date, starting weight, target) and a **QR code** that opens the batch page in Home Assistant.
 
 ### Processes and stages
 
@@ -191,7 +216,28 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 
 ### History
 
-*Historique* lists every batch, in progress and finished: total and drying duration, final loss and **gap to target**, average tasting rating, number of problems and comments. Search (code, recipe, comment text), filters by status, product and recipe, sortable columns. Rows with a problem or a rating ≤ 2 are highlighted. The *Comparaison par recette* table averages the finished batches of each recipe across versions (the versions used are listed).
+*Historique* lists every batch, in progress and finished: total and drying duration, final loss and **gap to target**, **cellar conditions during drying** (average temperature and humidity, share of time within set-points), a *Bon / Moyen / Mauvais* (good / fair / poor) **indicator**, average tasting rating, number of problems and comments. The indicator keeps the worst of these criteria, shown on hover: time within set-points, drying-rate alerts, gap to target of a finished batch (≤ 3 points good, ≤ 6 fair), tasting rating, reported problems. Search (code, recipe, comment text), filters by status, product and recipe, sortable columns. Rows with a problem or a rating ≤ 2 are highlighted. The *Comparaison par recette* table averages the finished batches of each recipe across versions (the versions used are listed).
+
+### Cellar and alerts
+
+*Réglages → Cave et alertes*:
+
+- **Cellar sensors**: pick the temperature and humidity `sensor.` entities of the cellar (the list offers Home Assistant's sensors). Their readings are copied at every collection, in 10-minute buckets (10 days of history caught up on the first run, within the recorder's retention).
+- **Set-points**: target temperature and humidity. A recipe's drying set-points override them for its batches.
+- **Thresholds**: allowed deviation around each set-point, time out of range before alerting, maximum and minimum drying rate (loss points per day, measured over 72 h by the load cells), time without readings from a cell. An empty threshold turns that alert off.
+
+| Alert | Level | When |
+|---|---|---|
+| Drying too fast | Alerte | rate > max threshold (case-hardening risk) |
+| Loss stalling | Attention | rate < min threshold after 3 days of drying, target not reached |
+| Drying finished | Info | mean loss ≥ target during drying |
+| End of stage | Info | planned end of the current stage reached |
+| Temperature / humidity | Alerte | every reading outside set-point ± deviation for the set duration, with at least one batch drying |
+| Silent cell | Attention | a cell holding a piece has not reported for the set delay |
+
+Alerts are checked at every collection (*Alertes → Vérifier maintenant* to run it now). An alert opens when its condition appears and closes by itself when it goes away. Every new alert creates a **Home Assistant notification**; with a **notify service** (e.g. `notify.mobile_app_my_phone`) it also reaches your phone, from the chosen level up. Active alerts show at the top of *Lots* and of the batch page; the *Alertes* tab also keeps past alerts. *Vu* (seen) removes an alert from the counter.
+
+On the batch page, the **Conditions de cave** chart shows temperature and humidity since the batch started, on the same day scale as the loss curve, with the set-point bands. The summary gives averages, minimums and maximums **during drying** and the share of time spent within the set-points: *Bon* (good) from 90 %, *Moyen* (fair) from 70 %, *Mauvais* (poor) below.
 
 ### Calendar
 
@@ -245,7 +291,7 @@ A weighing heavier than the previous one for the same piece is rejected until yo
 
 ### Recipe versions
 
-A recipe is **corrected in place**: *Corriger cette version* updates the current version, including for the batches that use it (the correction date is shown). To keep the old recipe untouched on batches already made, *Enregistrer en v2* creates the next version and archives the old one; new batches use the new version. A recipe in use cannot be deleted.
+A recipe is **corrected in place**: *Corriger cette version* updates the current version, including for the batches that use it (the correction date is shown). To keep the old recipe untouched on batches already made, *Enregistrer en v2* creates the next version and archives the old one; new batches use the new version. A recipe in use cannot be deleted. Changing the **name** renames the recipe and all its versions.
 
 ### Options
 
@@ -265,4 +311,6 @@ The SQLite database and the photos (`/data/photos`) live in the app's `/data` fo
 - **"Format d'image non pris en charge" (unsupported image format)**: the browser cannot read the file (often HEIC outside Safari). Set the camera to JPEG ("most compatible") or upload a screenshot.
 - **"API injoignable" (API unreachable) / blank page**: check the app log (*Log* tab), then restart the app.
 - **Update not showing**: *Apps → Install app → ⋮ → Check for updates*, then reload the page (Ctrl+F5).
+- **No "Conditions de cave" chart**: check the sensors in *Réglages → Cave et alertes* and that Home Assistant's recorder keeps them; readings arrive at the next collection.
+- **No phone notification**: the service must exist in *Developer tools → Actions* (e.g. `notify.mobile_app_…`); also check the chosen level.
 - **Roll back**: restore the partial backup of the app taken before the update.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+- Conditions de cave : température et hygrométrie lues sur les capteurs Home Assistant choisis (Réglages → Cave et alertes), graphique sur la fiche du lot à côté de la courbe de perte, bilan pendant la sèche (moyennes, temps dans la consigne).
+- Alertes : sèche trop rapide, perte qui stagne, sèche terminée, fin d'étape prévue, température ou hygrométrie hors consigne, cellule muette. Seuils réglables, notification Home Assistant et service notify (téléphone) au choix ; onglet Alertes, compteur dans le menu, alertes en haut des lots.
+- Historique : conditions de cave pendant la sèche et indicateur bon / moyen / mauvais par lot ; comparaison par recette avec température, hygrométrie et temps dans la consigne.
+- Modifier un lot : date de début, recette, notes, poids et épaisseurs, ajout ou retrait de pièces ; la durée de l'étape en cours est recalculée.
+- Renommer une recette (toutes ses versions).
+- L'interface utilise toute la largeur de l'écran sur ordinateur.
+- Migration du schéma v6 → v7.
+
 ## 0.6.3
 
 - Étiquettes drapeau : nom du produit en gras majuscules, à la verticale à côté du logo, taille adaptée à sa longueur.

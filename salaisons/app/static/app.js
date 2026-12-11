@@ -124,14 +124,19 @@ const CATS = { sel: "Sel", sucre: "Sucre", epice: "Épice", aromate: "Aromate", 
 
 // ---------- vues ----------
 
+let ALERTES_LOT = {};
 async function viewLots() {
-  const tous = await api("lots");
+  const [tous, alertes] = await Promise.all([api("lots"), api("alertes").catch(() => [])]);
   const lots = tous.filter(l => l.statut !== "termine"), finis = tous.length - lots.length;
+  const nonVues = alertes.filter(a => !a.vue);
+  ALERTES_LOT = {};
+  for (const a of alertes) if (a.lot_id) ALERTES_LOT[a.lot_id] = (ALERTES_LOT[a.lot_id] || 0) + 1;
   return [
     h("div", { class: "head" },
       h("div", {}, h("h1", {}, "Lots en cours"), h("div", { class: "sub" }, `${lots.length} lot${lots.length > 1 ? "s" : ""} en cours`,
         finis ? [" · ", h("a", { href: "#/historique" }, `${finis} terminé${finis > 1 ? "s" : ""} dans l'historique`)] : null)),
       h("a", { class: "btn pri", href: "#/lots/nouveau" }, "Nouveau lot")),
+    alertesBox(nonVues),
     lots.length ? h("div", { class: "grid" }, lots.map(lotCard))
       : h("div", { class: "empty" }, tous.length ? "Aucun lot en cours." : "Aucun lot. Crée d'abord une recette, puis un lot."),
   ];
@@ -147,7 +152,8 @@ function lotCard(l) {
   return h("a", { class: "card has-img", href: `#/lots/${l.id}` },
     img(l.image.thumb, "", "card-img"),
     h("div", { class: "row" }, h("span", { class: "pill" }, l.type_libelle), h("span", { class: "sub" }, l.code),
-      l.commentaires.some(c => c.categorie === "probleme") ? h("span", { class: "pill warn" }, "problème signalé") : null),
+      l.commentaires.some(c => c.categorie === "probleme") ? h("span", { class: "pill warn" }, "problème signalé") : null,
+      (ALERTES_LOT[l.id] || 0) ? h("span", { class: "pill warn" }, `${ALERTES_LOT[l.id]} alerte${ALERTES_LOT[l.id] > 1 ? "s" : ""}`) : null),
     h("div", { class: "t" }, `${l.recette_nom}`),
     h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} · ${fmtG(l.poids_total_g)} · v${l.recette_version}`),
     h("div", { class: "row" }, h("span", {}, ph ? PHASES[ph.type] || ph.type : "Terminé"), fin, perteMoy(l) != null ? h("span", { class: "pill" }, `−${fmtN(perteMoy(l))} %`) : null));
@@ -161,10 +167,14 @@ function perteMoy(l) {
 async function viewLot(id) {
   const l = await api(`lots/${id}`);
   const enCours = l.statut !== "termine";
-  const [cel, cb] = await Promise.all([
+  const [cel, cb, cl, alertes] = await Promise.all([
     enCours ? api("cellules").catch(() => null) : null,
     l.pieces.some(p => p.nb_mesures || p.pesees.length) ? api(`lots/${id}/courbe`).catch(() => null) : null,
+    api(`lots/${id}/climat`).catch(() => null),
+    enCours ? api("alertes").catch(() => []) : [],
   ]);
+  const avecCourbe = cb && (cb.series.length || cb.pesees.length > 1), avecClimat = cl && cl.points.length > 1;
+  const pl = plageCourbes(avecCourbe ? cb : null, avecClimat ? cl : null, l.cree_le.slice(0, 10));
   const occupe = {};
   if (cel) for (const c of cel.cellules) if (c.piece) occupe[c.cellule] = c.piece;
   async function affecter(p, v) {
@@ -204,7 +214,9 @@ async function viewLot(id) {
         h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener", title: "Une étiquette par pièce" }, "Étiquettes QR"),
         h("a", { class: "btn", href: `api/lots/${l.id}/etiquettes?pieces=false&lot=true&base=${encodeURIComponent(panelBase())}`, target: "_blank", rel: "noopener", title: "Une seule étiquette pour tout le lot (sac, bac…)" }, "Étiquette du lot"),
         h("a", { class: "btn", href: `api/lots/${l.id}/pdf`, download: `lot-${l.code}.pdf` }, "Fiche PDF"),
+        h("a", { class: "btn", href: `#/lots/${l.id}/modifier` }, "Modifier"),
         h("a", { class: "btn", href: "#/" }, "Retour"))),
+    alertesBox(alertes.filter(a => a.lot_id === l.id || !a.lot_id), { lien: false }),
     h("div", { class: "split" },
       h("div", { class: "main" },
         h("section", { class: "panel", style: "overflow-x:auto" },
@@ -221,7 +233,8 @@ async function viewLot(id) {
               h("td", { class: "num" }, h("strong", {}, fmtP(p.perte_pct))),
               h("td", { class: "num" }, fmtP(p.perte_seche_pct)),
               h("td", { class: "num" }, fmtG(p.cible_g))))))),
-        cb && (cb.series.length || cb.pesees.length > 1) ? h("section", { class: "panel" }, h("h2", {}, "Courbe de perte"), courbeSVG(cb), legende(cb)) : null,
+        avecCourbe ? h("section", { class: "panel" }, h("h2", {}, "Courbe de perte"), courbeSVG(cb, pl), legende(cb)) : null,
+        avecClimat ? climatPanel(cl, pl) : null,
         l.etapes_suivantes.length ? etapeForm(l) : null,
         planPanel(l),
         commentairesPanel(l),
@@ -440,13 +453,9 @@ function sourceLabel(p) {
 }
 
 const COULEURS = ["#E07A4F", "#8FB8E0", "#9CCB96", "#E8B04A"];
-function courbeSVG(cb) {
-  const W = 640, H = 240, L = 40, R = 12, T = 12, B = 28;
-  const t = iso => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).getTime();
-  const t0 = t(cb.debut);
-  const tous = [...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le)), Date.now()];
-  if (cb.fin_estimee) tous.push(t(cb.fin_estimee));
-  const t1 = Math.max(...tous) + 86400000;
+function courbeSVG(cb, pl) {
+  const W = 640, H = 240, L = 44, R = 44, T = 12, B = 28;
+  const { t0, t1, t } = pl || plageCourbes(cb, null, cb.debut);
   const yMax = Math.ceil(Math.max(cb.objectif + 5, ...cb.series.flatMap(s => s.points.map(p => p[1])), ...cb.pesees.map(p => p.perte)) / 10) * 10;
   const X = v => L + (v - t0) / (t1 - t0) * (W - L - R), Y = v => T + (1 - v / yMax) * (H - T - B);
   let g = "";
@@ -663,6 +672,7 @@ async function viewRecetteForm(id) {
     if (st.salage && st.mode === "kg" && !body.jours_salage_par_kg) return toast("Indique la durée de salage en jours/kg", true);
     if (st.salage && st.mode === "cm" && !body.jours_salage_par_cm) return toast("Indique la durée de salage en jours/cm", true);
     try {
+      if (rec && body.nom.trim() !== rec.nom) await api(`recettes/${rec.id}/nom`, { method: "PUT", body: { nom: body.nom.trim() } });
       const r = await api(rec ? `recettes/${rec.id}` : "recettes", { method: rec ? "PUT" : "POST", body });
       toast(rec && r.id !== rec.id ? `Version ${r.version} créée` : rec ? "Recette corrigée" : "Recette enregistrée");
       location.hash = "#/recettes";
@@ -683,7 +693,7 @@ async function viewRecetteForm(id) {
         rec ? h("div", { class: "sub" }, `v${rec.version} · ${rec.nb_lots} lot${rec.nb_lots > 1 ? "s" : ""}`, rec.modifiee_le ? ` · corrigée le ${fmtD(rec.modifiee_le.slice(0, 10))}` : "") : null)),
     h("form", { class: "panel", onsubmit: submit },
       h("div", { class: "fields" },
-        h("label", {}, "Nom", h("input", { name: "nom", required: true, value: rec?.nom ?? "", readonly: rec ? true : null, placeholder: "ex. Nature" })),
+        h("label", {}, "Nom", h("input", { name: "nom", required: true, value: rec?.nom ?? "", placeholder: "ex. Nature", title: rec && rec.version > 1 ? "Renomme aussi les versions précédentes" : null })),
         h("label", {}, "Produit", h("select", { name: "type" }, types.map(t => h("option", { value: t.id, selected: rec?.produit_type_id === t.id }, t.libelle)))),
         h("label", {}, "Objectif de perte (%)", h("input", { name: "objectif", required: true, inputmode: "decimal", value: rec?.objectif_perte_pct ?? "35" })),
         h("label", {}, "Process par défaut", h("select", { name: "process" }, h("option", { value: "" }, "Aucun"),
@@ -791,7 +801,9 @@ async function viewHistorique() {
   const types = [...new Map(lots.map(l => [l.type_code, l.type_libelle])).entries()];
   const recettes = [...new Set(lots.map(l => l.recette_nom))].sort();
   const tableBox = h("div", { style: "overflow-x:auto" }), compBox = h("div");
-  const COLS = [["code", "Lot"], ["recette_nom", "Recette"], ["debut", "Début"], ["duree_j", "Durée"], ["perte_pct", "Perte"], ["ecart_pct", "Écart objectif"], ["note", "Note"], ["nb_problemes", "Problèmes"], ["nb_commentaires", "Commentaires"]];
+  const COLS = [["code", "Lot"], ["recette_nom", "Recette"], ["debut", "Début"], ["duree_j", "Durée"], ["perte_pct", "Perte"], ["ecart_pct", "Écart objectif"], ["cave", "Cave (sèche)"], ["ind", "Indicateur"], ["note", "Note"], ["nb_problemes", "Problèmes"], ["nb_commentaires", "Commentaires"]];
+  const RANG = { bon: 3, moyen: 2, mauvais: 1 };
+  for (const l of lots) { l.cave = l.climat ? l.climat.part_consigne : null; l.ind = l.indicateur ? RANG[l.indicateur.niveau] : null; }
   function filtre() {
     const q = st.q.trim().toLowerCase();
     return lots.filter(l => (!st.statut || (st.statut === "termine") === (l.statut === "termine"))
@@ -803,13 +815,16 @@ async function viewHistorique() {
     tableBox.replaceChildren(ls.length ? h("table", { class: "histo" },
       h("thead", {}, h("tr", {}, COLS.map(([k, lib]) => h("th", { class: ["code", "recette_nom"].includes(k) ? null : "num" },
         h("button", { type: "button", class: "th-sort", onclick: () => { st.sens = st.tri === k ? -st.sens : -1; st.tri = k; draw(); } }, lib, st.tri === k ? (st.sens > 0 ? " ▲" : " ▼") : ""))))),
-      h("tbody", {}, ls.map(l => h("tr", { class: l.nb_problemes || (l.note != null && l.note <= 2) ? "alerte" : null },
+      h("tbody", {}, ls.map(l => h("tr", { class: l.nb_problemes || (l.note != null && l.note <= 2) || l.indicateur?.niveau === "mauvais" ? "alerte" : null },
         h("td", {}, h("a", { href: `#/lots/${l.id}` }, l.code), h("div", { class: "sub" }, l.statut === "termine" ? `terminé ${fmtD(l.fin)}` : l.etape || "en cours")),
         h("td", {}, `${l.recette_nom} `, h("span", { class: "sub" }, `v${l.recette_version}`), h("div", { class: "sub" }, `${l.type_libelle}${l.process_nom ? " · process " + l.process_nom : ""} · ${l.nb_pieces} p. · ${fmtG(l.poids_total_g)}`)),
         h("td", { class: "num" }, fmtD(l.debut)),
         h("td", { class: "num" }, l.duree_j != null ? `${l.duree_j} j` : "—", l.durees.seche ? h("div", { class: "sub" }, `sèche ${l.durees.seche} j`) : null),
         h("td", { class: "num" }, h("strong", {}, fmtP(l.perte_pct)), h("div", { class: "sub" }, `obj. ${fmtN(l.objectif_perte_pct)} %`)),
         h("td", { class: "num" + (l.ecart_pct != null && Math.abs(l.ecart_pct) > 3 ? " warn-txt" : "") }, l.ecart_pct == null || l.statut !== "termine" ? "—" : `${l.ecart_pct > 0 ? "+" : ""}${fmtN(l.ecart_pct)} pt`),
+        h("td", { class: "num" }, l.climat ? [h("span", {}, `${fmtN(l.climat.temp_moy)} °C · ${fmtN(l.climat.hr_moy, 0)} %`),
+          h("div", { class: "sub" }, l.climat.part_consigne != null ? `${l.climat.part_consigne} % dans la consigne` : `${l.climat.heures} h relevées`)] : "—"),
+        h("td", { class: "num" }, l.indicateur ? h("span", { class: "ind", title: l.indicateur.raisons.join("\n") }, indPill(l.indicateur.niveau), h("div", { class: "sub" }, l.indicateur.raisons[0])) : "—"),
         h("td", { class: "num" }, l.note != null ? h("span", { class: "stars", title: `${fmtN(l.note)} / 5` }, etoiles(Math.round(l.note))) : "—"),
         h("td", { class: "num" }, l.nb_problemes ? h("span", { class: "pill warn" }, l.nb_problemes) : "—"),
         h("td", { class: "num" }, l.nb_commentaires || "—")))))
@@ -820,19 +835,22 @@ async function viewHistorique() {
     const moy = (ls, f) => { const v = ls.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const g = Object.entries(groupes).sort();
     compBox.replaceChildren(g.length ? h("section", { class: "panel", style: "overflow-x:auto;margin-top:20px" }, h("h2", {}, "Comparaison par recette · lots terminés"),
-      h("table", {}, h("thead", {}, h("tr", {}, ["Recette", "Lots", "Versions", "Perte moy.", "Écart moy.", "Durée moy.", "Sèche moy.", "Note moy.", "Problèmes"].map((t, i) => h("th", { class: i ? "num" : null }, t)))),
+      h("table", {}, h("thead", {}, h("tr", {}, ["Recette", "Lots", "Versions", "Perte moy.", "Écart moy.", "Durée moy.", "Sèche moy.", "Temp. moy.", "HR moy.", "Dans la consigne", "Note moy.", "Problèmes"].map((t, i) => h("th", { class: i ? "num" : null }, t)))),
         h("tbody", {}, g.map(([nom, ls]) => h("tr", {},
           h("td", {}, nom), h("td", { class: "num" }, ls.length), h("td", { class: "num" }, [...new Set(ls.map(l => "v" + l.recette_version))].join(", ")),
           h("td", { class: "num" }, fmtP(moy(ls, l => l.perte_pct))), h("td", { class: "num" }, moy(ls, l => l.ecart_pct) == null ? "—" : `${fmtN(moy(ls, l => l.ecart_pct))} pt`),
           h("td", { class: "num" }, moy(ls, l => l.duree_j) == null ? "—" : `${fmtN(moy(ls, l => l.duree_j), 0)} j`),
           h("td", { class: "num" }, moy(ls, l => l.durees.seche) == null ? "—" : `${fmtN(moy(ls, l => l.durees.seche), 0)} j`),
+          h("td", { class: "num" }, moy(ls, l => l.climat?.temp_moy) == null ? "—" : `${fmtN(moy(ls, l => l.climat?.temp_moy))} °C`),
+          h("td", { class: "num" }, moy(ls, l => l.climat?.hr_moy) == null ? "—" : `${fmtN(moy(ls, l => l.climat?.hr_moy), 0)} %`),
+          h("td", { class: "num" }, moy(ls, l => l.cave) == null ? "—" : `${fmtN(moy(ls, l => l.cave), 0)} %`),
           h("td", { class: "num" }, moy(ls, l => l.note) == null ? "—" : `${fmtN(moy(ls, l => l.note))} / 5`),
           h("td", { class: "num" }, ls.reduce((a, l) => a + l.nb_problemes, 0) || "—")))))) : "");
   }
   draw();
   return [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Historique des lots"),
-      h("div", { class: "sub" }, "Tous les lots, en cours et terminés. Les lignes en couleur ont un problème signalé ou une note de dégustation basse."))),
+      h("div", { class: "sub" }, "Tous les lots, en cours et terminés. « Cave » : température et hygrométrie moyennes pendant la sèche. L'indicateur combine conditions de cave, vitesse de sèche, écart à l'objectif, dégustation et problèmes (survole-le pour le détail)."))),
     h("section", { class: "panel" },
       h("div", { class: "fields" },
         h("label", {}, "Rechercher", h("input", { type: "search", placeholder: "Code, recette, commentaire…", oninput: e => { st.q = e.target.value; draw(); } })),
@@ -928,7 +946,7 @@ function panelBase() {
 }
 
 async function viewReglages() {
-  const reg = await api("reglages");
+  const [reg, cap] = await Promise.all([api("reglages"), api("ha/capteurs").catch(() => ({ temperature: [], humidite: [], notify: [] }))]);
   const detecte = panelBase();
   const apercu = h("img", { src: `api/reglages/logo?t=${Date.now()}`, alt: "Logo des étiquettes", style: "width:96px;height:96px;object-fit:contain;background:#fff;border-radius:12px;padding:6px" });
   async function envoyerLogo() {
@@ -958,7 +976,8 @@ async function viewReglages() {
       lien("#/process", "Process", "Les étapes et durées de chaque produit (coppa, saucisson…)."),
       lien("#/etapes", "Étapes", "La liste des étapes proposées dans « Passer à l'étape suivante »."),
       lien("#/produits", "Produits", "Photos par défaut, codes de lot, nouveaux produits."),
-      lien("#/ingredients", "Ingrédients", "Catalogue et doses maximales.")),
+      lien("#/ingredients", "Ingrédients", "Catalogue et doses maximales."),
+      lien("#/reglages#cave", "Cave et alertes", "Capteurs de la cave, consignes, seuils d'alerte, notifications.")),
     h("form", { class: "panel", style: "margin-top:20px", onsubmit: save },
       h("h2", {}, "Étiquettes"),
       h("div", { class: "fields" },
@@ -975,6 +994,7 @@ async function viewReglages() {
         h("input", { name: "url", value: reg.url_base, placeholder: detecte })),
       h("div", { class: "sub" }, "Laisse vide pour utiliser l'adresse actuelle de Home Assistant (", h("code", {}, detecte), "). Pour scanner depuis l'extérieur, mets l'adresse externe du panneau Salaisons, par exemple celle de Nabu Casa."),
       h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"))),
+    reglagesCave(reg, cap),
   ];
 }
 
@@ -1080,10 +1100,221 @@ async function viewProcessForm(id) {
 }
 
 // ---------- routeur ----------
+// ---------- alertes et conditions de cave ----------
+
+const NIV_ALERTE = { info: "Info", attention: "Attention", alerte: "Alerte" };
+const fmtDH = s => s ? new Date(s).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+
+async function majBadgeAlertes(list) {
+  const a = document.getElementById("nav-alertes");
+  if (!a) return;
+  try {
+    const al = list || await api("alertes");
+    const n = al.filter(x => !x.vue).length, grave = al.some(x => x.niveau === "alerte" && !x.vue);
+    a.querySelector(".badge")?.remove();
+    if (n) a.append(h("span", { class: "badge" + (grave ? " grave" : ""), "aria-label": `${n} alerte${n > 1 ? "s" : ""} non vue${n > 1 ? "s" : ""}` }, n));
+  } catch { /* badge facultatif */ }
+}
+
+function alertesBox(list, { lien = true, titre = null } = {}) {
+  if (!list.length) return null;
+  async function vue(a) {
+    try { await api(`alertes/${a.id}/vue`, { method: "PUT" }); route(); } catch (e) { toast(e.message, true); }
+  }
+  return h("section", { class: "alertes" },
+    titre ? h("h2", {}, titre) : null,
+    list.map(a => h("div", { class: `al al-${a.niveau}${a.vue ? " vue" : ""}${a.fin ? " close" : ""}` },
+      h("span", { class: "al-niv" }, NIV_ALERTE[a.niveau]),
+      h("div", { class: "al-txt" }, a.message,
+        h("div", { class: "sub" }, a.fin ? `du ${fmtDH(a.debut)} au ${fmtDH(a.fin)}` : `depuis le ${fmtDH(a.debut)}`,
+          lien && a.lot_id ? [" · ", h("a", { href: `#/lots/${a.lot_id}` }, `voir ${a.lot_code}`)] : null)),
+      !a.vue && !a.fin ? h("button", { type: "button", class: "btn sm", onclick: () => vue(a) }, "Vu") : null)));
+}
+
+async function viewAlertes() {
+  const [actives, toutes] = await Promise.all([api("alertes"), api("alertes?toutes=true")]);
+  const passees = toutes.filter(a => a.fin);
+  async function evaluer() {
+    try { const r = await api("alertes/evaluer", { method: "POST" });
+      toast(`${r.actives} alerte${r.actives > 1 ? "s" : ""} active${r.actives > 1 ? "s" : ""}${r.nouvelles ? `, dont ${r.nouvelles} nouvelle${r.nouvelles > 1 ? "s" : ""}` : ""}`); route();
+    } catch (e) { toast(e.message, true); }
+  }
+  majBadgeAlertes(actives);
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, "Alertes"), h("div", { class: "sub" }, "Vérifiées à chaque collecte. Une alerte se ferme d'elle-même quand la condition disparaît.")),
+      h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: evaluer }, "Vérifier maintenant"), h("a", { class: "btn", href: "#/reglages#cave" }, "Seuils et notifications"))),
+    actives.length ? alertesBox(actives, { titre: "En cours" }) : h("div", { class: "empty" }, "Aucune alerte en cours."),
+    passees.length ? alertesBox(passees.slice(0, 50), { titre: "Terminées" }) : null,
+  ];
+}
+
+/* Même échelle de temps pour la perte et les conditions de cave : J0 = début du lot. */
+function plageCourbes(cb, cl, debut) {
+  const t = iso => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).getTime();
+  const t0 = t((cb && cb.debut) || debut);
+  const tous = [Date.now()];
+  if (cb) { tous.push(...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le))); if (cb.fin_estimee) tous.push(t(cb.fin_estimee)); }
+  if (cl) tous.push(...cl.points.map(p => t(p.h)));
+  return { t0, t1: Math.max(...tous) + 86400000, t };
+}
+
+function climatSVG(cl, pl) {
+  const W = 640, H = 200, L = 44, R = 44, T = 12, B = 28;
+  const { t0, t1, t } = pl;
+  const ts = cl.points.filter(p => p.t != null).map(p => p.t), hs = cl.points.filter(p => p.hr != null).map(p => p.hr);
+  const bornes = (vs, c, e, pas) => { const all = [...vs, ...(c != null ? [c - e, c + e] : [])];
+    return all.length ? [Math.floor(Math.min(...all) / pas) * pas, Math.ceil(Math.max(...all) / pas) * pas || pas] : [0, pas]; };
+  let [tMin, tMax] = bornes(ts, cl.consigne_temp, cl.ecart_temp, 2); if (tMax - tMin < 4) tMax = tMin + 4;
+  let [hMin, hMax] = bornes(hs, cl.consigne_hr, cl.ecart_hr, 10); if (hMax - hMin < 20) hMin = Math.max(0, hMax - 20);
+  const X = v => L + (v - t0) / (t1 - t0) * (W - L - R);
+  const YT = v => T + (1 - (v - tMin) / (tMax - tMin)) * (H - T - B), YH = v => T + (1 - (v - hMin) / (hMax - hMin)) * (H - T - B);
+  let g = "";
+  if (cl.consigne_temp != null) g += `<rect x="${L}" width="${W - L - R}" y="${YT(cl.consigne_temp + cl.ecart_temp)}" height="${YT(cl.consigne_temp - cl.ecart_temp) - YT(cl.consigne_temp + cl.ecart_temp)}" fill="#E8B04A" fill-opacity=".10"/>`;
+  if (cl.consigne_hr != null) g += `<rect x="${L}" width="${W - L - R}" y="${YH(cl.consigne_hr + cl.ecart_hr)}" height="${YH(cl.consigne_hr - cl.ecart_hr) - YH(cl.consigne_hr + cl.ecart_hr)}" fill="#8FB8E0" fill-opacity=".10"/>`;
+  for (let i = 0; i <= 4; i++) {
+    const y = T + i / 4 * (H - T - B), vt = tMax - i / 4 * (tMax - tMin), vh = hMax - i / 4 * (hMax - hMin);
+    g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#3A2E25"/>`;
+    g += `<text x="${L - 6}" y="${y + 4}" text-anchor="end" fill="#E8B04A" font-size="11">${fmtN(vt)}°</text>`;
+    g += `<text x="${W - R + 6}" y="${y + 4}" fill="#8FB8E0" font-size="11">${fmtN(vh, 0)} %</text>`;
+  }
+  const jours = (t1 - t0) / 86400000, pas = jours > 60 ? 14 : jours > 20 ? 7 : jours > 8 ? 2 : 1;
+  for (let d = 0; d <= jours; d += pas) g += `<text x="${X(t0 + d * 86400000)}" y="${H - 8}" text-anchor="middle" fill="#B5A99C" font-size="11">J${d}</text>`;
+  const ligne = (key, Y, coul) => {
+    let pts = [], prev = null;
+    for (const p of cl.points) {
+      if (p[key] == null) continue;
+      const tx = t(p.h);
+      if (prev != null && tx - prev > 3 * 3600000 && pts.length) { g += `<polyline points="${pts.join(" ")}" fill="none" stroke="${coul}" stroke-width="1.8" stroke-linejoin="round"/>`; pts = []; }
+      pts.push(`${X(tx).toFixed(1)},${Y(p[key]).toFixed(1)}`); prev = tx;
+    }
+    if (pts.length) g += `<polyline points="${pts.join(" ")}" fill="none" stroke="${coul}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  };
+  ligne("hr", YH, "#8FB8E0"); ligne("t", YT, "#E8B04A");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", "100%");
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Température et hygrométrie de la cave depuis le début du lot");
+  svg.innerHTML = g;
+  return svg;
+}
+
+const IND_LIB = { bon: "Bon", moyen: "Moyen", mauvais: "Mauvais" };
+const indPill = (niv, titre) => niv ? h("span", { class: `pill ind-${niv}`, title: titre || null }, IND_LIB[niv]) : null;
+
+function climatPanel(cl, pl) {
+  const b = cl.bilan;
+  const cons = [cl.consigne_temp != null ? `${fmtN(cl.consigne_temp)} °C ± ${fmtN(cl.ecart_temp)}` : null, cl.consigne_hr != null ? `${fmtN(cl.consigne_hr, 0)} % ± ${fmtN(cl.ecart_hr, 0)}` : null].filter(Boolean).join(" · ");
+  return h("section", { class: "panel" },
+    h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Conditions de cave"), b ? indPill(b.indicateur, b.part_consigne != null ? `Dans la consigne ${b.part_consigne} % du temps de sèche` : null) : null),
+    climatSVG(cl, pl),
+    h("div", { class: "row sub" }, h("span", { style: "color:#E8B04A" }, "━ température"), h("span", { style: "color:#8FB8E0" }, "━ hygrométrie"),
+      cons ? h("span", {}, `zones : consigne ${cons}`) : h("span", {}, "pas de consigne (recette ou réglages)")),
+    b ? h("div", { class: "kpis" },
+      h("div", {}, h("div", { class: "sub" }, "Température pendant la sèche"), h("div", { class: "big" }, b.temp_moy != null ? `${fmtN(b.temp_moy)} °C` : "—"), b.temp_min != null ? h("div", { class: "sub" }, `${fmtN(b.temp_min)} à ${fmtN(b.temp_max)} °C`) : null),
+      h("div", {}, h("div", { class: "sub" }, "Hygrométrie pendant la sèche"), h("div", { class: "big" }, b.hr_moy != null ? `${fmtN(b.hr_moy, 0)} %` : "—"), b.hr_min != null ? h("div", { class: "sub" }, `${fmtN(b.hr_min, 0)} à ${fmtN(b.hr_max, 0)} %`) : null),
+      b.part_consigne != null ? h("div", {}, h("div", { class: "sub" }, "Temps dans la consigne"), h("div", { class: "big" }, `${b.part_consigne} %`), h("div", { class: "sub" }, `${b.heures} h relevées`)) : null)
+      : h("div", { class: "sub" }, "Le bilan (moyennes, temps dans la consigne) se calcule à partir du début de la sèche."));
+}
+
+function reglagesCave(reg, cap) {
+  const dl = (id, list) => h("datalist", { id }, list.map(x => h("option", { value: x.id || x }, x.nom ? `${x.nom}${x.etat != null ? ` · ${x.etat}${x.unite || ""}` : ""}` : null)));
+  async function save(e) {
+    e.preventDefault();
+    const f = e.target, v = n => f[n].value.trim();
+    try {
+      await api("reglages", { method: "PUT", body: Object.fromEntries(["capteur_temperature", "capteur_humidite", "consigne_temperature", "consigne_humidite",
+        "alerte_ecart_temperature", "alerte_ecart_humidite", "alerte_duree_hors_consigne", "alerte_vitesse_max", "alerte_vitesse_min",
+        "alerte_cellule_muette_h", "notification_service", "notification_niveau"].map(k => [k, v(k)])) });
+      toast("Réglages de la cave enregistrés");
+    } catch (err) { toast(err.message, true); }
+  }
+  async function tester() {
+    try { const r = await api("alertes/evaluer", { method: "POST" });
+      toast(`${r.actives} alerte${r.actives > 1 ? "s" : ""} en cours`); majBadgeAlertes();
+    } catch (err) { toast(err.message, true); }
+  }
+  const champ = (lib, name, ph, extra = {}) => h("label", {}, lib, h("input", { name, value: reg[name], placeholder: ph, inputmode: extra.list ? null : "decimal", ...extra }));
+  return h("form", { class: "panel", id: "cave", style: "margin-top:20px", onsubmit: save },
+    h("h2", {}, "Cave et alertes"),
+    h("div", { class: "sub" }, "Capteurs de la cave lus dans Home Assistant à chaque collecte. Leurs relevés s'affichent sur chaque lot, à côté de la courbe de perte, et dans l'historique."),
+    dl("dl-temp", cap.temperature), dl("dl-hr", cap.humidite), dl("dl-notify", cap.notify),
+    h("div", { class: "fields" },
+      champ("Capteur de température", "capteur_temperature", "sensor.cave_temperature", { list: "dl-temp" }),
+      champ("Capteur d'hygrométrie", "capteur_humidite", "sensor.cave_humidite", { list: "dl-hr" }),
+      champ("Consigne température (°C)", "consigne_temperature", "ex. 13"),
+      champ("Consigne hygrométrie (%)", "consigne_humidite", "ex. 75")),
+    h("div", { class: "sub" }, "Les consignes de sèche d'une recette remplacent celles-ci pour ses lots."),
+    h("h3", {}, "Seuils"),
+    h("div", { class: "fields" },
+      champ("Écart toléré température (± °C)", "alerte_ecart_temperature", "2"),
+      champ("Écart toléré hygrométrie (± %)", "alerte_ecart_humidite", "5"),
+      champ("Hors consigne depuis (min)", "alerte_duree_hors_consigne", "60"),
+      champ("Sèche trop rapide au-delà de (%/j)", "alerte_vitesse_max", "1,5"),
+      champ("Perte qui stagne en dessous de (%/j)", "alerte_vitesse_min", "0,1"),
+      champ("Cellule muette depuis (h)", "alerte_cellule_muette_h", "3")),
+    h("div", { class: "sub" }, "Laisse un seuil vide pour couper l'alerte correspondante. Les vitesses se mesurent sur 72 h avec les cellules de pesée."),
+    h("h3", {}, "Notifications"),
+    h("div", { class: "fields" },
+      champ("Service de notification", "notification_service", "notify.mobile_app_mon_telephone", { list: "dl-notify" }),
+      h("label", {}, "À partir du niveau", h("select", { name: "notification_niveau" },
+        Object.entries(NIV_ALERTE).map(([k, l]) => h("option", { value: k, selected: reg.notification_niveau === k }, l))))),
+    h("div", { class: "sub" }, "Chaque nouvelle alerte crée une notification dans Home Assistant. Avec un service notify (application mobile), elle t'arrive aussi sur le téléphone."),
+    h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"), h("button", { type: "button", class: "btn", onclick: tester }, "Vérifier les alertes maintenant"), h("a", { class: "btn", href: "#/alertes" }, "Voir les alertes")));
+}
+
+async function viewLotModifier(id) {
+  const [l, recettes] = await Promise.all([api(`lots/${id}`), api("recettes")]);
+  const st = { recette: recettes.find(r => r.id === l.recette_id) || { id: l.recette_id, salage_mode: l.salage_mode, jours_salage_par_cm: l.jours_salage_par_cm },
+    pieces: l.pieces.map(p => ({ id: p.id, numero: p.numero, poids: String(p.poids_depart_g).replace(".", ","), ep: p.epaisseur_cm != null ? String(p.epaisseur_cm).replace(".", ",") : "", mesures: p.nb_mesures + p.pesees.length })) };
+  const enCm = () => st.recette.salage_mode === "cm" && !!st.recette.jours_salage_par_cm;
+  const box = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+  function draw() {
+    box.replaceChildren(...st.pieces.map((v, i) => h("div", { class: "row" },
+      h("span", { class: "muted", style: "width:36px" }, v.id ? `#${v.numero}` : "+"),
+      h("input", { type: "text", inputmode: "decimal", placeholder: "Poids en g", value: v.poids, style: "max-width:150px", "aria-label": `Poids de départ pièce ${v.numero || i + 1} en grammes`, oninput: e => { v.poids = e.target.value; } }),
+      h("span", { class: "muted" }, "g"),
+      enCm() ? [h("input", { type: "text", inputmode: "decimal", placeholder: "Épaisseur", value: v.ep, style: "max-width:110px", "aria-label": `Épaisseur pièce ${v.numero || i + 1} en cm`, oninput: e => { v.ep = e.target.value; } }), h("span", { class: "muted" }, "cm")] : null,
+      st.pieces.length > 1 ? h("button", { type: "button", class: "btn sm icon", "aria-label": `Retirer la pièce ${v.numero || i + 1}`, onclick: () => {
+        if (v.mesures && !confirm(`La pièce #${v.numero} a ${v.mesures} pesée${v.mesures > 1 ? "s" : ""} : elles seront supprimées avec elle. Continuer ?`)) return;
+        st.pieces.splice(i, 1); draw(); } }, "×") : null)));
+  }
+  const choix = recettes.filter(r => r.type_code === l.type_code);
+  if (!choix.some(r => r.id === l.recette_id)) choix.unshift({ id: l.recette_id, nom: l.recette_nom, version: l.recette_version, archivee: true });
+  async function submit(e) {
+    e.preventDefault();
+    const f = e.target;
+    const pieces = st.pieces.map(p => ({ id: p.id || null, poids_g: num(p.poids), epaisseur_cm: enCm() ? num(p.ep) : null }));
+    if (pieces.some(p => !(p.poids_g > 0))) return toast("Poids manquant pour une pièce", true);
+    const suppr = l.pieces.length - pieces.filter(p => p.id).length;
+    if (suppr && !confirm(`${suppr} pièce${suppr > 1 ? "s" : ""} retirée${suppr > 1 ? "s" : ""} du lot. Enregistrer ?`)) return;
+    try {
+      await api(`lots/${l.id}`, { method: "PUT", body: { debut: f.debut.value, notes: f.notes.value || null, recette_id: +f.recette.value, pieces } });
+      toast(`Lot ${l.code} modifié`); location.hash = `#/lots/${l.id}`;
+    } catch (err) { toast(err.message, true); }
+  }
+  draw();
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, `Modifier ${l.code}`), h("div", { class: "sub" }, `${l.type_libelle} · ${l.recette_nom}`))),
+    h("form", { class: "panel", onsubmit: submit },
+      h("div", { class: "fields" },
+        h("label", {}, "Recette", h("select", { name: "recette", onchange: e => { st.recette = recettes.find(r => r.id == e.target.value) || st.recette; draw(); } },
+          choix.map(r => h("option", { value: r.id, selected: r.id === l.recette_id }, `${r.nom} (v${r.version})${r.archivee ? " · archivée" : ""}`)))),
+        h("label", {}, "Date de début", h("input", { type: "date", name: "debut", value: l.cree_le.slice(0, 10), required: true }))),
+      h("div", { class: "sub" }, "Changer la date de début déplace aussi le début de la première étape. Le code du lot ne change pas."),
+      h("div", {}, h("h2", {}, "Pièces — poids avant salage"), box),
+      h("button", { type: "button", class: "btn", style: "align-self:flex-start", onclick: () => { st.pieces.push({ id: null, poids: "", ep: "", mesures: 0 }); draw(); } }, "+ Ajouter une pièce"),
+      h("div", { class: "sub" }, "La durée prévue de l'étape en cours (salage) est recalculée avec les nouveaux poids et épaisseurs."),
+      h("label", {}, "Notes", h("textarea", { name: "notes", value: l.notes ?? "" })),
+      h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"), h("a", { class: "btn", href: `#/lots/${l.id}` }, "Annuler"))),
+  ];
+}
+
 const ROUTES = [
   [/^#?\/?$/, viewLots, "lots"],
   [/^#\/lots\/nouveau$/, viewLotNew, "lots"],
   [/^#\/lots\/(\d+)$/, viewLot, "lots"],
+  [/^#\/lots\/(\d+)\/modifier$/, viewLotModifier, "lots"],
+  [/^#\/alertes$/, viewAlertes, "alertes"],
   [/^#\/recettes$/, viewRecettes, "recettes"],
   [/^#\/recettes\/nouveau$/, () => viewRecetteForm(null), "recettes"],
   [/^#\/recettes\/(\d+)$/, viewRecetteForm, "recettes"],
@@ -1092,7 +1323,7 @@ const ROUTES = [
   [/^#\/ingredients$/, viewIngredients, "reglages"],
   [/^#\/historique$/, viewHistorique, "historique"],
   [/^#\/calendrier(?:\/(\d{4}-\d{2}))?$/, viewCalendrier, "calendrier"],
-  [/^#\/reglages$/, viewReglages, "reglages"],
+  [/^#\/reglages(?:#cave)?$/, viewReglages, "reglages"],
   [/^#\/etapes$/, viewEtapes, "reglages"],
   [/^#\/process$/, viewProcessList, "reglages"],
   [/^#\/process\/nouveau$/, () => viewProcessForm(null), "reglages"],
@@ -1109,7 +1340,10 @@ async function route() {
   } catch (err) {
     $view.replaceChildren(h("div", { class: "empty" }, `Erreur : ${err.message}`));
   }
-  window.scrollTo(0, 0);
+  const ancre = hash.split("#")[2];
+  const cible = ancre && document.getElementById(ancre);
+  if (cible) cible.scrollIntoView(); else window.scrollTo(0, 0);
+  if (nav !== "alertes") majBadgeAlertes();
 }
 
 /* QR code scanné : la page Home Assistant est ouverte avec ?lot=CODE ; on ouvre la fiche du lot. */

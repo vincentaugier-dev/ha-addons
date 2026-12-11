@@ -12,7 +12,7 @@ import asyncio
 import logging
 import unicodedata
 
-from . import config, db, ha
+from . import alertes, config, db, ha
 
 log = logging.getLogger("salaisons.collecte")
 
@@ -53,6 +53,7 @@ def collecter() -> dict:
             c.executemany("INSERT OR IGNORE INTO mesure (piece_id, horodatage, poids_g, cellule) VALUES (?,?,?,?)", lignes)
             total += len(lignes)
         publier(c)
+        alertes.tour(c)
     if total:
         log.info("%d mesure(s) de cellule enregistrée(s)", total)
     return {"ha": True, "nouvelles": total}

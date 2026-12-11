@@ -23,7 +23,10 @@ L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre
 - **Étapes** : liste éditable (salage sous vide, préparation, étuvage, fumage, sèche, homogénéisation… plus les vôtres).
 - **Process** par produit : les étapes dans l'ordre avec leur règle de durée (fixe, règle de salage, jours/kg, jusqu'à l'objectif de perte). L'étape suivante est imposée et sa date prévue calculée.
 - **Journal** de chaque lot : observations, problèmes et dégustations notées sur 5, tout au long du process et après.
-- **Historique** des lots avec perte finale, écart à l'objectif, notes de dégustation et problèmes, et **comparaison par recette**.
+- **Historique** des lots avec perte finale, écart à l'objectif, **conditions de cave pendant la sèche**, indicateur *bon / moyen / mauvais*, notes de dégustation et problèmes, et **comparaison par recette**.
+- **Alertes** : sèche trop rapide, perte qui stagne, sèche terminée, fin d'étape, température ou hygrométrie hors consigne, cellule muette ; notification Home Assistant et sur le téléphone.
+- **Conditions de cave** : température et hygrométrie lues sur vos capteurs Home Assistant, affichées sur chaque lot à côté de la courbe de perte.
+- **Lots modifiables** après création (date, recette, pièces) et **recettes renommables**.
 - **Calendrier** mensuel des étapes faites, en cours et prévues de tous les lots.
 - **Étiquettes QR** (lot et pièces) en PDF, pour imprimante à rouleau ou planche A4 : le QR code ouvre la fiche du lot.
 - **Pesée pré-sèche** au passage en sèche : l'app affiche la **perte totale** (depuis le poids avant salage) et la **perte en sèche**.
@@ -42,6 +45,10 @@ L'app tourne sur votre Home Assistant (Home Assistant OS), s'ouvre dans la barre
 | Nouveau lot | Recette |
 |---|---|
 | ![Nouveau lot](docs/img/nouveau-lot.png) | ![Recette](docs/img/recette.png) |
+
+| Historique | Alertes |
+|---|---|
+| ![Historique](docs/img/historique.png) | ![Alertes](docs/img/alertes.png) |
 
 | Produits | Ingrédients |
 |---|---|
@@ -77,7 +84,7 @@ Le firmware ESPHome du séchoir (4 cellules, écran LCD), le câblage, le montag
 
 ## Feuille de route
 
-- Alertes de vitesse de perte (risque de croûtage) et pilotage de l'hygrométrie.
+- Pilotage de l'hygrométrie (humidificateur, déshumidificateur) depuis les consignes.
 - Traduction de l'interface en anglais.
 
 ## Contribuer

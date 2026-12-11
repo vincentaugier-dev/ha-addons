@@ -218,6 +218,26 @@ MIGRATIONS: list[str] = [
             UNION ALL SELECT 'Saucisson', 3, 'seche', 'objectif'
         ) e ON e.nom = p.nom;
     """,
+    # 7 — relevés de la cave (température, hygrométrie) et alertes
+    """
+    CREATE TABLE climat (
+        horodatage TEXT PRIMARY KEY,       -- heure locale, arrondie à 10 min
+        temperature REAL,
+        humidite REAL
+    );
+    CREATE TABLE alerte (
+        id INTEGER PRIMARY KEY,
+        cle TEXT NOT NULL,                 -- identifie la condition : une seule alerte active par clé
+        type TEXT NOT NULL,                -- rapide | stagnation | objectif | etape | temperature | humidite | cellule
+        niveau TEXT NOT NULL DEFAULT 'attention',   -- info | attention | alerte
+        lot_id INTEGER REFERENCES lot(id) ON DELETE CASCADE,
+        message TEXT NOT NULL,
+        debut TEXT NOT NULL,
+        fin TEXT,                          -- condition disparue
+        vue INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX alerte_active ON alerte (cle, fin);
+    """,
 ]
 
 
