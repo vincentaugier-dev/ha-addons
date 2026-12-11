@@ -169,7 +169,7 @@ def _face_logo(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) ->
     """Face « logo » du drapeau : logo (rond, de la taille du QR) et nom du produit."""
     m = max(1.2, h * 0.05)
     k = max(0.55, min(1.6, h / 30, w / 40))
-    nom = item["lot"]["type_libelle"]
+    nom = item["lot"]["type_libelle"].upper()
     if h >= w * 0.85:
         pt = 12 * k
         cote = min(w - 2 * m, h - 2 * m - pt * 0.5)
@@ -178,19 +178,36 @@ def _face_logo(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) ->
         return
     cote = min(h - 2 * m, w * 0.56)
     doc.image(str(logo_fichier()), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote, keep_aspect_ratio=True)
-    tx = x + m + cote + 1.5
+    tx = x + m + cote + 1
     tw = x + w - m - tx
-    doc.set_font("Helvetica", "B", 12 * k)
-    mots = _decouper(doc, nom, tw, 2)
-    _bloc(doc, tx, y + m, tw, h - 2 * m, [(l, "B", 12) for l in mots], k)
+    _vertical(doc, tx, y + m * 0.6, tw, h - 1.2 * m, nom)
+
+
+def _vertical(doc: FPDF, x: float, y: float, w: float, h: float, texte: str) -> None:
+    """Texte en gras, pivoté à 90° (lecture de bas en haut), aussi grand que la zone le permet."""
+    t = _t(texte)
+    pt = min(60, w / (0.3527 * 0.78))          # hauteur des capitales ≈ 0,72 × corps : remplit la largeur
+    doc.set_font("Helvetica", "B", pt)
+    while pt > 4 and doc.get_string_width(t) > h:
+        pt -= 0.5
+        doc.set_font("Helvetica", "B", pt)
+    sw, lh = doc.get_string_width(t), pt * 0.3527
+    cx, cy = x + w / 2, y + h / 2
+    doc.set_text_color(0)
+    with doc.rotation(90, cx, cy):
+        doc.set_xy(cx - sw / 2, cy - lh / 2)
+        doc.cell(sw, lh, t, align="C")
 
 
 PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
+BORD_X, BORD_Y = 2.0, 0.4   # mm ajoutés aux marges propres de chaque face
 
 
 def _poser(doc: FPDF, x: float, y: float, w: float, h: float, item: dict, drapeau: bool) -> None:
     """Étiquette simple, ou drapeau : QR code et infos d'un côté du pli central, logo et produit de l'autre.
     Pliée en deux autour du fil (pli vertical), chaque face se lit à l'endroit."""
+    # zone non imprimable des imprimantes à rouleau (Brother QL : ~1,5 mm sur les bords longs, ~3 mm aux extrémités)
+    x, y, w, h = x + BORD_X, y + BORD_Y, w - 2 * BORD_X, h - 2 * BORD_Y
     if not drapeau:
         _etiquette(doc, x, y, w, h, item)
         return

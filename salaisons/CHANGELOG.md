@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+
+- Étiquettes drapeau : nom du produit en gras majuscules, à la verticale à côté du logo, taille adaptée à sa longueur.
+- Marges élargies pour la zone non imprimable des imprimantes à rouleau (Brother QL).
+
 ## 0.6.2
 
 - Étiquettes drapeau : QR code, lot, pièce, date de début et poids cible d'un côté ; logo et nom du produit de l'autre.
