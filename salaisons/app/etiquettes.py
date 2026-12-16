@@ -87,6 +87,23 @@ PLI = 6   # mm laissés libres au milieu d'une étiquette drapeau, autour du fil
 LOGO_DEFAUT = Path(__file__).parent / "static" / "img" / "etiquette-logo.png"
 
 
+LOGO = {"rotation": 0, "taille": 100.0}   # réglages du PDF en cours (Réglages → Étiquettes)
+
+
+def _logo_image():
+    """Logo à poser, tourné dans le sens antihoraire selon les réglages."""
+    if not LOGO["rotation"]:
+        return str(logo_fichier())
+    from PIL import Image
+    im = Image.open(logo_fichier()).convert("RGBA")
+    fond = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    im = Image.alpha_composite(fond, im).convert("RGB").rotate(LOGO["rotation"], expand=True, fillcolor="white")
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+
 def logo_fichier() -> Path:
     """Logo personnalisé (Réglages → Étiquettes) s'il existe, sinon le saucisson fourni."""
     from . import db
@@ -170,15 +187,20 @@ def _face_logo(doc: FPDF, x: float, y: float, w: float, h: float, item: dict) ->
     m = max(1.2, h * 0.05)
     k = max(0.55, min(1.6, h / 30, w / 40))
     nom = item["lot"]["type_libelle"].upper()
+    f = LOGO["taille"] / 100
     if h >= w * 0.85:
         pt = 12 * k
         cote = min(w - 2 * m, h - 2 * m - pt * 0.5)
-        doc.image(str(logo_fichier()), x=x + (w - cote) / 2, y=y + m, w=cote, h=cote, keep_aspect_ratio=True)
-        _bloc(doc, x + m, y + m + cote, w - 2 * m, h - 2 * m - cote, [(nom, "B", 12)], k, centre=True)
+        c2 = min(cote * f, w - 1, h - pt * 0.5 - 1)
+        doc.image(_logo_image(), x=x + (w - c2) / 2, y=y + max(0.5, m - (c2 - cote) / 2), w=c2, h=c2, keep_aspect_ratio=True)
+        haut = y + max(0.5, m - (c2 - cote) / 2) + c2
+        _bloc(doc, x + m, haut, w - 2 * m, y + h - m - haut, [(nom, "B", 12)], k, centre=True)
         return
     cote = min(h - 2 * m, w * 0.56)
-    doc.image(str(logo_fichier()), x=x + m, y=y + (h - cote) / 2, w=cote, h=cote, keep_aspect_ratio=True)
-    tx = x + m + cote + 1
+    c2 = min(cote * f, h - 0.4, w * 0.75)       # agrandi : peut empiéter sur la marge, jamais sortir de l'étiquette
+    lx = x + max(0.2, m - (c2 - cote) / 2)
+    doc.image(_logo_image(), x=lx, y=y + (h - c2) / 2, w=c2, h=c2, keep_aspect_ratio=True)
+    tx = lx + c2 + 1
     tw = x + w - m - tx
     _vertical(doc, tx, y + m * 0.6, tw, h - 1.2 * m, nom)
 
@@ -221,7 +243,9 @@ def _poser(doc: FPDF, x: float, y: float, w: float, h: float, item: dict, drapea
     doc.set_dash_pattern()
 
 
-def pdf(items: list[dict], largeur: float, hauteur: float, planche: bool = False, drapeau: bool = False) -> bytes:
+def pdf(items: list[dict], largeur: float, hauteur: float, planche: bool = False, drapeau: bool = False,
+        logo_rotation: int = 0, logo_taille: float = 100) -> bytes:
+    LOGO.update(rotation=logo_rotation % 360, taille=logo_taille)
     if not planche:
         doc = FPDF(orientation="P", unit="mm", format=(largeur, hauteur))
         doc.set_auto_page_break(False)

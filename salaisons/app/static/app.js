@@ -976,7 +976,7 @@ function panelBase() {
 async function viewReglages() {
   const [reg, cap] = await Promise.all([api("reglages"), api("ha/capteurs").catch(() => ({ temperature: [], humidite: [], notify: [] }))]);
   const detecte = panelBase();
-  const apercu = h("img", { src: `api/reglages/logo?t=${Date.now()}`, alt: "Logo des étiquettes", style: "width:96px;height:96px;object-fit:contain;background:#fff;border-radius:12px;padding:6px" });
+  const apercu = h("img", { src: `api/reglages/logo?t=${Date.now()}`, alt: "Logo des étiquettes", style: `width:96px;height:96px;object-fit:contain;background:#fff;border-radius:12px;padding:6px;transform:rotate(${-(+reg.etiquette_logo_rotation || 0)}deg)` });
   async function envoyerLogo() {
     const f = await choisirPhoto();
     if (!f) return;
@@ -993,7 +993,8 @@ async function viewReglages() {
     e.preventDefault();
     const f = e.target;
     try {
-      await api("reglages", { method: "PUT", body: { url_base: f.url.value.trim(), etiquette_largeur_mm: num(f.lw.value), etiquette_hauteur_mm: num(f.lh.value), etiquette_planche: f.planche.checked, etiquette_drapeau: f.drapeau.checked } });
+      await api("reglages", { method: "PUT", body: { url_base: f.url.value.trim(), etiquette_largeur_mm: num(f.lw.value), etiquette_hauteur_mm: num(f.lh.value), etiquette_planche: f.planche.checked, etiquette_drapeau: f.drapeau.checked,
+        etiquette_logo_rotation: +f.rot.value, etiquette_logo_taille: Math.round(num(f.taille.value) || 100), qr_contenu: f.qr.value } });
       toast("Réglages enregistrés");
     } catch (err) { toast(err.message, true); }
   }
@@ -1018,6 +1019,15 @@ async function viewReglages() {
           h("div", { class: "sub" }, "Logo imprimé sur la face « produit » des étiquettes drapeau, à la taille du QR code. Image carrée de préférence (un logo rond y tient parfaitement), imprimée en noir et blanc."),
           h("div", { class: "row" }, h("button", { type: "button", class: "btn sm pri", onclick: envoyerLogo }, reg.logo_perso ? "Changer le logo" : "Mettre mon logo"),
             reg.logo_perso ? h("button", { type: "button", class: "btn sm", onclick: retirerLogo }, "Logo par défaut") : null))),
+      h("div", { class: "fields" },
+        h("label", {}, "Rotation du logo", h("select", { name: "rot", onchange: e => { apercu.style.transform = `rotate(${-e.target.value}deg)`; } },
+          [["0", "Aucune"], ["90", "90° sens antihoraire"], ["180", "180°"], ["270", "90° sens horaire"]].map(([v, t]) => h("option", { value: v, selected: String(reg.etiquette_logo_rotation) === v }, t)))),
+        h("label", {}, "Taille du logo (%)", h("input", { name: "taille", inputmode: "numeric", value: reg.etiquette_logo_taille, placeholder: "100" }))),
+      h("div", { class: "sub" }, "100 % = la taille du QR code ; jusqu'à 150 %, le logo peut mordre sur la marge mais reste dans l'étiquette."),
+      h("label", {}, "Contenu du QR code", h("select", { name: "qr" },
+        [["lien", "Lien vers la fiche du lot (navigateur)"], ["app", "Lien vers l'application Home Assistant du téléphone"], ["texte", "Texte : produit, lot, date, poids (lisible sans connexion)"]]
+          .map(([v, t]) => h("option", { value: v, selected: reg.qr_contenu === v }, t)))),
+      h("div", { class: "sub" }, "« Application » ouvre l'app Home Assistant (Companion), déjà connectée, sur la fiche du lot. « Texte » s'affiche avec n'importe quel lecteur de QR code, sans réseau ni compte, mais n'ouvre pas la fiche."),
       h("label", {}, "Adresse ouverte par le QR code",
         h("input", { name: "url", value: reg.url_base, placeholder: detecte })),
       h("div", { class: "sub" }, "Laisse vide pour utiliser l'adresse actuelle de Home Assistant (", h("code", {}, detecte), "). Pour scanner depuis l'extérieur, mets l'adresse externe du panneau Salaisons, par exemple celle de Nabu Casa."),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Étiquettes : rotation du logo (par quart de tour) et taille du logo (50 à 150 % du QR code) réglables dans Réglages → Étiquettes.
+- Contenu du QR code au choix : lien vers la fiche (navigateur), lien qui ouvre l'application Home Assistant du téléphone (`homeassistant://navigate/…`), ou texte lisible sans connexion (produit, recette, lot, pièce, date, poids de départ et cible).
+
 ## 0.7.1
 
 - Fabrication commune : une mêlée faite à plusieurs (poids total de viande, nombre total de pièces, participants) ; les quantités d'ingrédients sont calculées sur toute la mêlée, seules les pièces gardées chez soi sont suivies. Repris sur la fiche PDF.

@@ -17,6 +17,7 @@ CATEGORIES = ("observation", "probleme", "degustation")
 # ---------- réglages ----------
 
 REGLAGES = {"url_base": "", "etiquette_largeur_mm": "90", "etiquette_hauteur_mm": "29", "etiquette_planche": "0", "etiquette_drapeau": "1",
+            "etiquette_logo_rotation": "0", "etiquette_logo_taille": "100", "qr_contenu": "lien",
             # cave et alertes
             "capteur_temperature": "", "capteur_humidite": "", "consigne_temperature": "", "consigne_humidite": "",
             "alerte_vitesse_max": "1.5", "alerte_vitesse_min": "0.1", "alerte_ecart_temperature": "2",
@@ -36,6 +37,9 @@ class ReglagesIn(BaseModel):
     etiquette_hauteur_mm: float | None = Field(default=None, ge=12, le=150)
     etiquette_planche: bool | None = None
     etiquette_drapeau: bool | None = None
+    etiquette_logo_rotation: int | None = Field(default=None, ge=0, le=270, multiple_of=90)   # degrés, sens antihoraire
+    etiquette_logo_taille: int | None = Field(default=None, ge=50, le=150)                    # % de la taille du QR code
+    qr_contenu: str | None = Field(default=None, pattern="^(lien|app|texte)$")
     capteur_temperature: str | None = Field(default=None, max_length=120)
     capteur_humidite: str | None = Field(default=None, max_length=120)
     consigne_temperature: str | None = Field(default=None, max_length=10)
@@ -74,7 +78,7 @@ def put_reglages(body: ReglagesIn) -> dict:
             raise HTTPException(422, "Le capteur doit être une entité sensor.…")
     with db.connect() as c:
         for k, v in body.model_dump(exclude_none=True).items():
-            v = ("1" if v else "0") if isinstance(v, bool) else (f"{v:g}" if isinstance(v, float) else v.strip())
+            v = ("1" if v else "0") if isinstance(v, bool) else (f"{v:g}" if isinstance(v, float) else str(v) if isinstance(v, int) else v.strip())
             c.execute("INSERT INTO reglage (cle, valeur) VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET valeur=excluded.valeur", (k, v))
         return reglages(c)
 
@@ -261,6 +265,35 @@ def url_qr(base: str, code: str, numero: int | None = None) -> str:
     return f"{base}{sep}lot={code}" + (f"&piece={numero}" if numero else "")
 
 
+def lien_app(base: str, code: str, numero: int | None = None) -> str:
+    """Lien qui ouvre directement l'application Home Assistant du téléphone (déjà connectée) sur le panneau."""
+    from urllib.parse import urlsplit
+    chemin = urlsplit(base).path.strip("/") if base else ""
+    return f"homeassistant://navigate/{chemin}?lot={code}" + (f"&piece={numero}" if numero else "")
+
+
+def texte_qr(l: dict, p: dict | None) -> str:
+    """Contenu lisible sans connexion par n'importe quel lecteur de QR code."""
+    from .pdf import _d, _g
+    lignes = [f"{l['type_libelle']} - {l['recette_nom']} v{l['recette_version']}",
+              f"Lot {l['code']}" + (f" - pièce #{p['numero']}" if p else f" - {len(l['pieces'])} pièces"),
+              f"Début {_d(l['cree_le'])}"]
+    if p:
+        lignes.append(f"Départ {_g(p['poids_depart_g'])} - cible {_g(p['cible_g'])} (-{l['objectif_perte_pct']:g} %)")
+    else:
+        lignes.append(f"Départ {_g(l['poids_total_g'])} - objectif -{l['objectif_perte_pct']:g} %")
+    return "\n".join(lignes)
+
+
+def contenu_qr(reg: dict, base: str, l: dict, p: dict | None) -> str:
+    mode = reg.get("qr_contenu", "lien")
+    if mode == "texte":
+        return texte_qr(l, p)
+    if mode == "app" and base:
+        return lien_app(base, l["code"], p["numero"] if p else None)
+    return url_qr(base, l["code"], p["numero"] if p else None)
+
+
 @router.put("/reglages/logo")
 async def put_logo(request: Request) -> dict:
     data = await request.body()
@@ -295,12 +328,13 @@ def etiquettes_lot(lid: int, base: str = "", pieces: bool = True, lot: bool = Fa
         base = ""
     items = []
     if lot:
-        items.append({"lot": l, "piece": None, "qr": url_qr(base, l["code"])})
+        items.append({"lot": l, "piece": None, "qr": contenu_qr(reg, base, l, None)})
     if pieces:
-        items += [{"lot": l, "piece": p, "qr": url_qr(base, l["code"], p["numero"])} for p in l["pieces"]]
+        items += [{"lot": l, "piece": p, "qr": contenu_qr(reg, base, l, p)} for p in l["pieces"]]
     if not items:
         raise HTTPException(422, "Aucune étiquette demandée")
     data = etiquettes.pdf(items, float(reg["etiquette_largeur_mm"]), float(reg["etiquette_hauteur_mm"]),
-                          reg["etiquette_planche"] == "1", reg["etiquette_drapeau"] == "1")
+                          reg["etiquette_planche"] == "1", reg["etiquette_drapeau"] == "1",
+                          logo_rotation=int(float(reg["etiquette_logo_rotation"] or 0)), logo_taille=float(reg["etiquette_logo_taille"] or 100))
     return Response(data, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="etiquettes-{l["code"]}.pdf"'})
