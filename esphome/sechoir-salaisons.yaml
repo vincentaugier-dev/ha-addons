@@ -3,10 +3,10 @@
 #
 # Câblage (HX711 alimentés en 3,3 V) :
 # Numérotation = ordre des crochets, de gauche à droite.
-#   Cellule 1 (5 kg) : DT GPIO39 (SVN)  SCK GPIO26
+#   Cellule 1 (5 kg) : DT GPIO35        SCK GPIO32
 #   Cellule 2 (1 kg) : DT GPIO34        SCK GPIO27
-#   Cellule 3 (1 kg) : DT GPIO36 (SVP)  SCK GPIO25
-#   Cellule 4 (5 kg) : DT GPIO35        SCK GPIO32
+#   Cellule 3 (1 kg) : DT GPIO39 (SVN)  SCK GPIO26
+#   Cellule 4 (5 kg) : DT GPIO36 (SVP)  SCK GPIO25
 #   LCD 1602 + module PCF8574 : SDA GPIO21  SCL GPIO22  (VCC 5 V)
 #
 # Tare et étalonnage depuis Home Assistant, sans reflasher :
@@ -30,7 +30,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:
     name: vincentaugier.sechoir-salaisons
-    version: "1.1.0"
+    version: "1.1.1"
 
 esp32:
   board: esp32dev
@@ -58,37 +58,37 @@ i2c:
   scl: GPIO22
 
 globals:
-  # echelle_cN (et non plus echelle_N) : la renumérotation des cellules repart
-  # d'un étalonnage vierge au lieu de garder celui d'une autre cellule.
-  - id: tare_1
+  # Noms *_crochet_N : changer de nom repart d'une tare et d'un étalonnage vierges,
+  # au lieu de garder ceux d'une autre cellule après une renumérotation.
+  - id: tare_crochet_1
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_c1          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_crochet_1          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
-  - id: tare_2
+  - id: tare_crochet_2
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_c2          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_crochet_2          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
-  - id: tare_3
+  - id: tare_crochet_3
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_c3          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_crochet_3          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
-  - id: tare_4
+  - id: tare_crochet_4
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_c4          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_crochet_4          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
@@ -122,8 +122,8 @@ sensor:
   - platform: hx711
     id: brut_1
     name: Cellule 1 brut
-    dout_pin: GPIO39
-    clk_pin: GPIO26
+    dout_pin: GPIO35
+    clk_pin: GPIO32
     gain: 128
     update_interval: 2s
     accuracy_decimals: 0
@@ -137,8 +137,8 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_c1) != 0 && !isnan(x))
-              id(poids_1).publish_state((x - id(tare_1)) * id(echelle_c1));
+            if (id(echelle_crochet_1) != 0 && !isnan(x))
+              id(poids_1).publish_state((x - id(tare_crochet_1)) * id(echelle_crochet_1));
   - platform: template
     id: poids_1
     name: Cellule 1 poids
@@ -183,8 +183,8 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_c2) != 0 && !isnan(x))
-              id(poids_2).publish_state((x - id(tare_2)) * id(echelle_c2));
+            if (id(echelle_crochet_2) != 0 && !isnan(x))
+              id(poids_2).publish_state((x - id(tare_crochet_2)) * id(echelle_crochet_2));
   - platform: template
     id: poids_2
     name: Cellule 2 poids
@@ -214,8 +214,8 @@ sensor:
   - platform: hx711
     id: brut_3
     name: Cellule 3 brut
-    dout_pin: GPIO36
-    clk_pin: GPIO25
+    dout_pin: GPIO39
+    clk_pin: GPIO26
     gain: 128
     update_interval: 2s
     accuracy_decimals: 0
@@ -229,8 +229,8 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_c3) != 0 && !isnan(x))
-              id(poids_3).publish_state((x - id(tare_3)) * id(echelle_c3));
+            if (id(echelle_crochet_3) != 0 && !isnan(x))
+              id(poids_3).publish_state((x - id(tare_crochet_3)) * id(echelle_crochet_3));
   - platform: template
     id: poids_3
     name: Cellule 3 poids
@@ -260,8 +260,8 @@ sensor:
   - platform: hx711
     id: brut_4
     name: Cellule 4 brut
-    dout_pin: GPIO35
-    clk_pin: GPIO32
+    dout_pin: GPIO36
+    clk_pin: GPIO25
     gain: 128
     update_interval: 2s
     accuracy_decimals: 0
@@ -275,8 +275,8 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_c4) != 0 && !isnan(x))
-              id(poids_4).publish_state((x - id(tare_4)) * id(echelle_c4));
+            if (id(echelle_crochet_4) != 0 && !isnan(x))
+              id(poids_4).publish_state((x - id(tare_crochet_4)) * id(echelle_crochet_4));
   - platform: template
     id: poids_4
     name: Cellule 4 poids
@@ -348,18 +348,18 @@ button:
     on_press:
       - lambda: |-
           if (isnan(id(brut_1).state)) { ESP_LOGW("sechoir", "Cellule 1 : pas de mesure, tare annulée"); return; }
-          id(tare_1) = id(brut_1).state;
-          ESP_LOGI("sechoir", "Cellule 1 tarée : %.0f", id(tare_1));
+          id(tare_crochet_1) = id(brut_1).state;
+          ESP_LOGI("sechoir", "Cellule 1 tarée : %.0f", id(tare_crochet_1));
   - platform: template
     name: Cellule 1 étalonner
     icon: mdi:tune-vertical
     entity_category: config
     on_press:
       - lambda: |-
-          float d = id(brut_1).state - id(tare_1);
+          float d = id(brut_1).state - id(tare_crochet_1);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 1 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_c1) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 1 étalonnée : %.6f g/unité", id(echelle_c1));
+          id(echelle_crochet_1) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 1 étalonnée : %.6f g/unité", id(echelle_crochet_1));
   - platform: template
     name: Cellule 2 tarer
     icon: mdi:scale-balance
@@ -367,18 +367,18 @@ button:
     on_press:
       - lambda: |-
           if (isnan(id(brut_2).state)) { ESP_LOGW("sechoir", "Cellule 2 : pas de mesure, tare annulée"); return; }
-          id(tare_2) = id(brut_2).state;
-          ESP_LOGI("sechoir", "Cellule 2 tarée : %.0f", id(tare_2));
+          id(tare_crochet_2) = id(brut_2).state;
+          ESP_LOGI("sechoir", "Cellule 2 tarée : %.0f", id(tare_crochet_2));
   - platform: template
     name: Cellule 2 étalonner
     icon: mdi:tune-vertical
     entity_category: config
     on_press:
       - lambda: |-
-          float d = id(brut_2).state - id(tare_2);
+          float d = id(brut_2).state - id(tare_crochet_2);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 2 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_c2) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 2 étalonnée : %.6f g/unité", id(echelle_c2));
+          id(echelle_crochet_2) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 2 étalonnée : %.6f g/unité", id(echelle_crochet_2));
   - platform: template
     name: Cellule 3 tarer
     icon: mdi:scale-balance
@@ -386,18 +386,18 @@ button:
     on_press:
       - lambda: |-
           if (isnan(id(brut_3).state)) { ESP_LOGW("sechoir", "Cellule 3 : pas de mesure, tare annulée"); return; }
-          id(tare_3) = id(brut_3).state;
-          ESP_LOGI("sechoir", "Cellule 3 tarée : %.0f", id(tare_3));
+          id(tare_crochet_3) = id(brut_3).state;
+          ESP_LOGI("sechoir", "Cellule 3 tarée : %.0f", id(tare_crochet_3));
   - platform: template
     name: Cellule 3 étalonner
     icon: mdi:tune-vertical
     entity_category: config
     on_press:
       - lambda: |-
-          float d = id(brut_3).state - id(tare_3);
+          float d = id(brut_3).state - id(tare_crochet_3);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 3 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_c3) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 3 étalonnée : %.6f g/unité", id(echelle_c3));
+          id(echelle_crochet_3) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 3 étalonnée : %.6f g/unité", id(echelle_crochet_3));
   - platform: template
     name: Cellule 4 tarer
     icon: mdi:scale-balance
@@ -405,18 +405,18 @@ button:
     on_press:
       - lambda: |-
           if (isnan(id(brut_4).state)) { ESP_LOGW("sechoir", "Cellule 4 : pas de mesure, tare annulée"); return; }
-          id(tare_4) = id(brut_4).state;
-          ESP_LOGI("sechoir", "Cellule 4 tarée : %.0f", id(tare_4));
+          id(tare_crochet_4) = id(brut_4).state;
+          ESP_LOGI("sechoir", "Cellule 4 tarée : %.0f", id(tare_crochet_4));
   - platform: template
     name: Cellule 4 étalonner
     icon: mdi:tune-vertical
     entity_category: config
     on_press:
       - lambda: |-
-          float d = id(brut_4).state - id(tare_4);
+          float d = id(brut_4).state - id(tare_crochet_4);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 4 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_c4) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 4 étalonnée : %.6f g/unité", id(echelle_c4));
+          id(echelle_crochet_4) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 4 étalonnée : %.6f g/unité", id(echelle_crochet_4));
 
 display:
   - platform: lcd_pcf8574
@@ -437,8 +437,8 @@ display:
       sensor::Sensor *brut[4] = {id(brut_1), id(brut_2), id(brut_3), id(brut_4)};
       sensor::Sensor *perte[4] = {id(perte_1), id(perte_2), id(perte_3), id(perte_4)};
       text_sensor::TextSensor *nom[4] = {id(nom_1), id(nom_2), id(nom_3), id(nom_4)};
-      float tare[4] = {id(tare_1), id(tare_2), id(tare_3), id(tare_4)};
-      float ech[4] = {id(echelle_c1), id(echelle_c2), id(echelle_c3), id(echelle_c4)};
+      float tare[4] = {id(tare_crochet_1), id(tare_crochet_2), id(tare_crochet_3), id(tare_crochet_4)};
+      float ech[4] = {id(echelle_crochet_1), id(echelle_crochet_2), id(echelle_crochet_3), id(echelle_crochet_4)};
       // Ligne 1 : pièce affectée par l'app (ou « Cellule N »)
       std::string n = nom[page]->has_state() ? nom[page]->state : "";
       if (n.empty() || n == "unknown" || n == "unavailable") it.printf(0, 0, "Cellule %d libre", page + 1);

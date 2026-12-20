@@ -28,10 +28,10 @@ HX711 alimentés en **3,3 V** (VCC → 3V3, GND → GND), pour rester au niveau 
 
 | Cellule | Capacité | HX711 DT | HX711 SCK |
 |---|---|---|---|
-| 1 | 5 kg | GPIO39 (SVN) | GPIO26 |
+| 1 | 5 kg | GPIO35 | GPIO32 |
 | 2 | 1 kg | GPIO34 | GPIO27 |
-| 3 | 1 kg | GPIO36 (SVP) | GPIO25 |
-| 4 | 5 kg | GPIO35 | GPIO32 |
+| 3 | 1 kg | GPIO39 (SVN) | GPIO26 |
+| 4 | 5 kg | GPIO36 (SVP) | GPIO25 |
 
 Les cellules sont numérotées dans l'ordre des crochets, de gauche à droite.
 
@@ -118,10 +118,10 @@ HX711s powered from **3.3 V** (VCC → 3V3, GND → GND) to match the ESP32 logi
 
 | Cell | Capacity | HX711 DT | HX711 SCK |
 |---|---|---|---|
-| 1 | 5 kg | GPIO39 (SVN) | GPIO26 |
+| 1 | 5 kg | GPIO35 | GPIO32 |
 | 2 | 1 kg | GPIO34 | GPIO27 |
-| 3 | 1 kg | GPIO36 (SVP) | GPIO25 |
-| 4 | 5 kg | GPIO35 | GPIO32 |
+| 3 | 1 kg | GPIO39 (SVN) | GPIO26 |
+| 4 | 5 kg | GPIO36 (SVP) | GPIO25 |
 
 Cells are numbered in hook order, left to right.
 
