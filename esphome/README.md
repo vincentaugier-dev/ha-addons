@@ -28,10 +28,12 @@ HX711 alimentés en **3,3 V** (VCC → 3V3, GND → GND), pour rester au niveau 
 
 | Cellule | Capacité | HX711 DT | HX711 SCK |
 |---|---|---|---|
-| 1 | 1 kg | GPIO36 (SVP) | GPIO25 |
-| 2 | 1 kg | GPIO39 (SVN) | GPIO26 |
-| 3 | 5 kg | GPIO34 | GPIO27 |
+| 1 | 5 kg | GPIO39 (SVN) | GPIO26 |
+| 2 | 1 kg | GPIO34 | GPIO27 |
+| 3 | 1 kg | GPIO36 (SVP) | GPIO25 |
 | 4 | 5 kg | GPIO35 | GPIO32 |
+
+Les cellules sont numérotées dans l'ordre des crochets, de gauche à droite.
 
 Cellule → HX711 (code couleur le plus courant) : **rouge E+**, **noir E−**, **vert A+**, **blanc A−**. Poids négatif ? Inversez A+ et A−.
 
@@ -62,14 +64,16 @@ Cellule → HX711 (code couleur le plus courant) : **rouge E+**, **noir E−**, 
 2. Accrochez un **poids connu** (par exemple une bouteille d'eau pesée sur une balance de cuisine), saisissez sa valeur dans **« Poids étalon »** (en g), attendez 10 s → **« Cellule N étalonner »**.
 3. Vérifiez : le capteur **« Cellule N poids »** doit afficher le poids étalon.
 
+Pendant ces réglages, activez l'interrupteur **« Mode étalonnage »** : les capteurs « Cellule N poids » remontent alors chaque mesure (toutes les 10 s) au lieu d'une moyenne toutes les 5 min. Désactivez-le ensuite ; il repasse de lui-même à l'arrêt au redémarrage de l'ESP32.
+
 Les réglages sont conservés dans l'ESP32 (reflash compris). Avant d'accrocher une nouvelle pièce, **tarez la cellule crochet vide**. Le capteur « Cellule N brut » (désactivé par défaut) aide au diagnostic.
 
 ### Ce que voit Home Assistant
 
 | Entité | Rôle |
 |---|---|
-| `sensor.sechoir_salaisons_cellule_N_poids` | Poids en g, moyenne sur 5 min (mesure toutes les 10 s, filtre médian). |
-| `button.…_cellule_N_tarer` / `…_etalonner`, `number.…_poids_etalon` | Tare et étalonnage. |
+| `sensor.sechoir_salaisons_cellule_N_poids` | Poids en g, moyenne sur 5 min (mesure toutes les 10 s, filtre médian), ou chaque mesure en mode étalonnage. |
+| `button.…_cellule_N_tarer` / `…_etalonner`, `number.…_poids_etalon`, `switch.…_mode_etalonnage` | Tare et étalonnage. |
 | `sensor.salaisons_cellule_N` | **Publié par l'app** : perte en %, avec les attributs `nom`, `lot`, `poids_g`, `depart_g`, `cible_g`, `objectif_pct`, `objectif_atteint`. Lu par l'écran, utilisable dans vos automatisations. |
 
 Si vous renommez l'appareil, reportez les nouveaux noms d'entités dans l'onglet *Configuration* de l'app (option `cellules`).
@@ -114,10 +118,12 @@ HX711s powered from **3.3 V** (VCC → 3V3, GND → GND) to match the ESP32 logi
 
 | Cell | Capacity | HX711 DT | HX711 SCK |
 |---|---|---|---|
-| 1 | 1 kg | GPIO36 (SVP) | GPIO25 |
-| 2 | 1 kg | GPIO39 (SVN) | GPIO26 |
-| 3 | 5 kg | GPIO34 | GPIO27 |
+| 1 | 5 kg | GPIO39 (SVN) | GPIO26 |
+| 2 | 1 kg | GPIO34 | GPIO27 |
+| 3 | 1 kg | GPIO36 (SVP) | GPIO25 |
 | 4 | 5 kg | GPIO35 | GPIO32 |
+
+Cells are numbered in hook order, left to right.
 
 Cell → HX711 (most common colour code): **red E+**, **black E−**, **green A+**, **white A−**. Negative weight? Swap A+ and A−.
 
@@ -148,14 +154,16 @@ Display: PCF8574 backpack → **SDA GPIO21**, **SCL GPIO22**, **VCC 5 V**, GND. 
 2. Hang a **known weight** (e.g. a water bottle weighed on a kitchen scale), enter it in **"Poids étalon"** (reference weight, g), wait 10 s → **"Cellule N étalonner"** (calibrate).
 3. Check: the **"Cellule N poids"** sensor should read the reference weight.
 
+While doing this, turn on the **"Mode étalonnage"** (calibration mode) switch: the "Cellule N poids" sensors then report every reading (every 10 s) instead of a 5-minute average. Turn it off afterwards; it also goes back to off when the ESP32 restarts.
+
 Settings are stored on the ESP32 (they survive reflashing). Before hanging a new piece, **tare the cell with the hook empty**. The "Cellule N brut" (raw) sensor, disabled by default, helps with diagnostics.
 
 ### What Home Assistant sees
 
 | Entity | Role |
 |---|---|
-| `sensor.sechoir_salaisons_cellule_N_poids` | Weight in g, 5-minute average (read every 10 s, median filter). |
-| `button.…_cellule_N_tarer` / `…_etalonner`, `number.…_poids_etalon` | Tare and calibration. |
+| `sensor.sechoir_salaisons_cellule_N_poids` | Weight in g, 5-minute average (read every 10 s, median filter), or every reading in calibration mode. |
+| `button.…_cellule_N_tarer` / `…_etalonner`, `number.…_poids_etalon`, `switch.…_mode_etalonnage` | Tare and calibration. |
 | `sensor.salaisons_cellule_N` | **Published by the app**: loss in %, with attributes `nom`, `lot`, `poids_g`, `depart_g`, `cible_g`, `objectif_pct`, `objectif_atteint`. Read by the display, usable in your automations. |
 
 If you rename the device, enter the new entity names in the app's *Configuration* tab (`cellules` option).

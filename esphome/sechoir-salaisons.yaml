@@ -2,15 +2,18 @@
 # Projet : https://github.com/vincentaugier-dev/ha-addons — AGPL-3.0-or-later
 #
 # Câblage (HX711 alimentés en 3,3 V) :
-#   Cellule 1 (1 kg) : DT GPIO36 (SVP)  SCK GPIO25
-#   Cellule 2 (1 kg) : DT GPIO39 (SVN)  SCK GPIO26
-#   Cellule 3 (5 kg) : DT GPIO34        SCK GPIO27
+# Numérotation = ordre des crochets, de gauche à droite.
+#   Cellule 1 (5 kg) : DT GPIO39 (SVN)  SCK GPIO26
+#   Cellule 2 (1 kg) : DT GPIO34        SCK GPIO27
+#   Cellule 3 (1 kg) : DT GPIO36 (SVP)  SCK GPIO25
 #   Cellule 4 (5 kg) : DT GPIO35        SCK GPIO32
 #   LCD 1602 + module PCF8574 : SDA GPIO21  SCL GPIO22  (VCC 5 V)
 #
 # Tare et étalonnage depuis Home Assistant, sans reflasher :
 #   1. crochet vide  -> bouton « Cellule N tarer »
 #   2. poids connu accroché, saisi dans « Poids étalon » -> bouton « Cellule N étalonner »
+#   Pendant l'étalonnage, activer « Mode étalonnage » : les poids remontent toutes
+#   les 10 s au lieu d'une moyenne toutes les 5 min (désactivé au redémarrage).
 # Les réglages sont conservés dans la mémoire de l'ESP32.
 
 substitutions:
@@ -27,7 +30,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:
     name: vincentaugier.sechoir-salaisons
-    version: "1.0.0"
+    version: "1.1.0"
 
 esp32:
   board: esp32dev
@@ -55,11 +58,13 @@ i2c:
   scl: GPIO22
 
 globals:
+  # echelle_cN (et non plus echelle_N) : la renumérotation des cellules repart
+  # d'un étalonnage vierge au lieu de garder celui d'une autre cellule.
   - id: tare_1
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_1          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_c1          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
@@ -67,7 +72,7 @@ globals:
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_2          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_c2          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
@@ -75,7 +80,7 @@ globals:
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_3          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_c3          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
@@ -83,10 +88,19 @@ globals:
     type: float
     restore_value: true
     initial_value: "0"
-  - id: echelle_4          # g par unité brute ; 0 = non étalonnée
+  - id: echelle_c4          # g par unité brute ; 0 = non étalonnée
     type: float
     restore_value: true
     initial_value: "0"
+
+switch:
+  - platform: template
+    id: mode_etalonnage
+    name: Mode étalonnage
+    icon: mdi:scale-balance
+    optimistic: true
+    restore_mode: ALWAYS_OFF   # toujours désactivé au démarrage
+    entity_category: config
 
 number:
   - platform: template
@@ -104,46 +118,10 @@ number:
     entity_category: config
 
 sensor:
-  # ---- Cellule 1 (1 kg) ----
+  # ---- Cellule 1 (5 kg) ----
   - platform: hx711
     id: brut_1
     name: Cellule 1 brut
-    dout_pin: GPIO36
-    clk_pin: GPIO25
-    gain: 128
-    update_interval: 2s
-    accuracy_decimals: 0
-    entity_category: diagnostic
-    disabled_by_default: true
-    filters:
-      - median:               # 5 lectures -> 1 valeur toutes les 10 s, sans les pics
-          window_size: 5
-          send_every: 5
-          send_first_at: 5
-    on_value:
-      then:
-        - lambda: |-
-            if (id(echelle_1) != 0 && !isnan(x))
-              id(poids_1).publish_state((x - id(tare_1)) * id(echelle_1));
-  - platform: template
-    id: poids_1
-    name: Cellule 1 poids
-    unit_of_measurement: g
-    device_class: weight
-    state_class: measurement
-    accuracy_decimals: 0
-    update_interval: never
-    filters:
-      - throttle_average: 300s   # une valeur moyenne toutes les 5 min vers Home Assistant
-  # Valeurs calculées par l'app Salaisons (perte en %), pour l'écran
-  - platform: homeassistant
-    id: perte_1
-    entity_id: sensor.salaisons_cellule_1
-    internal: true
-  # ---- Cellule 2 (1 kg) ----
-  - platform: hx711
-    id: brut_2
-    name: Cellule 2 brut
     dout_pin: GPIO39
     clk_pin: GPIO26
     gain: 128
@@ -159,27 +137,37 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_2) != 0 && !isnan(x))
-              id(poids_2).publish_state((x - id(tare_2)) * id(echelle_2));
+            if (id(echelle_c1) != 0 && !isnan(x))
+              id(poids_1).publish_state((x - id(tare_1)) * id(echelle_c1));
   - platform: template
-    id: poids_2
-    name: Cellule 2 poids
+    id: poids_1
+    name: Cellule 1 poids
     unit_of_measurement: g
     device_class: weight
     state_class: measurement
     accuracy_decimals: 0
     update_interval: never
     filters:
-      - throttle_average: 300s   # une valeur moyenne toutes les 5 min vers Home Assistant
+      # Moyenne sur 5 min vers Home Assistant ; en mode étalonnage, chaque valeur (10 s)
+      - lambda: |-
+          static float somme = 0;
+          static int nb = 0;
+          static uint32_t debut = millis();
+          if (id(mode_etalonnage).state) { somme = 0; nb = 0; debut = millis(); return x; }
+          if (!isnan(x)) { somme += x; nb++; }
+          if (millis() - debut < 300000) return {};
+          float moyenne = nb > 0 ? somme / nb : NAN;
+          somme = 0; nb = 0; debut = millis();
+          return moyenne;
   # Valeurs calculées par l'app Salaisons (perte en %), pour l'écran
   - platform: homeassistant
-    id: perte_2
-    entity_id: sensor.salaisons_cellule_2
+    id: perte_1
+    entity_id: sensor.salaisons_cellule_1
     internal: true
-  # ---- Cellule 3 (5 kg) ----
+  # ---- Cellule 2 (1 kg) ----
   - platform: hx711
-    id: brut_3
-    name: Cellule 3 brut
+    id: brut_2
+    name: Cellule 2 brut
     dout_pin: GPIO34
     clk_pin: GPIO27
     gain: 128
@@ -195,8 +183,54 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_3) != 0 && !isnan(x))
-              id(poids_3).publish_state((x - id(tare_3)) * id(echelle_3));
+            if (id(echelle_c2) != 0 && !isnan(x))
+              id(poids_2).publish_state((x - id(tare_2)) * id(echelle_c2));
+  - platform: template
+    id: poids_2
+    name: Cellule 2 poids
+    unit_of_measurement: g
+    device_class: weight
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+    filters:
+      # Moyenne sur 5 min vers Home Assistant ; en mode étalonnage, chaque valeur (10 s)
+      - lambda: |-
+          static float somme = 0;
+          static int nb = 0;
+          static uint32_t debut = millis();
+          if (id(mode_etalonnage).state) { somme = 0; nb = 0; debut = millis(); return x; }
+          if (!isnan(x)) { somme += x; nb++; }
+          if (millis() - debut < 300000) return {};
+          float moyenne = nb > 0 ? somme / nb : NAN;
+          somme = 0; nb = 0; debut = millis();
+          return moyenne;
+  # Valeurs calculées par l'app Salaisons (perte en %), pour l'écran
+  - platform: homeassistant
+    id: perte_2
+    entity_id: sensor.salaisons_cellule_2
+    internal: true
+  # ---- Cellule 3 (1 kg) ----
+  - platform: hx711
+    id: brut_3
+    name: Cellule 3 brut
+    dout_pin: GPIO36
+    clk_pin: GPIO25
+    gain: 128
+    update_interval: 2s
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    disabled_by_default: true
+    filters:
+      - median:               # 5 lectures -> 1 valeur toutes les 10 s, sans les pics
+          window_size: 5
+          send_every: 5
+          send_first_at: 5
+    on_value:
+      then:
+        - lambda: |-
+            if (id(echelle_c3) != 0 && !isnan(x))
+              id(poids_3).publish_state((x - id(tare_3)) * id(echelle_c3));
   - platform: template
     id: poids_3
     name: Cellule 3 poids
@@ -206,7 +240,17 @@ sensor:
     accuracy_decimals: 0
     update_interval: never
     filters:
-      - throttle_average: 300s   # une valeur moyenne toutes les 5 min vers Home Assistant
+      # Moyenne sur 5 min vers Home Assistant ; en mode étalonnage, chaque valeur (10 s)
+      - lambda: |-
+          static float somme = 0;
+          static int nb = 0;
+          static uint32_t debut = millis();
+          if (id(mode_etalonnage).state) { somme = 0; nb = 0; debut = millis(); return x; }
+          if (!isnan(x)) { somme += x; nb++; }
+          if (millis() - debut < 300000) return {};
+          float moyenne = nb > 0 ? somme / nb : NAN;
+          somme = 0; nb = 0; debut = millis();
+          return moyenne;
   # Valeurs calculées par l'app Salaisons (perte en %), pour l'écran
   - platform: homeassistant
     id: perte_3
@@ -231,8 +275,8 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (id(echelle_4) != 0 && !isnan(x))
-              id(poids_4).publish_state((x - id(tare_4)) * id(echelle_4));
+            if (id(echelle_c4) != 0 && !isnan(x))
+              id(poids_4).publish_state((x - id(tare_4)) * id(echelle_c4));
   - platform: template
     id: poids_4
     name: Cellule 4 poids
@@ -242,7 +286,17 @@ sensor:
     accuracy_decimals: 0
     update_interval: never
     filters:
-      - throttle_average: 300s   # une valeur moyenne toutes les 5 min vers Home Assistant
+      # Moyenne sur 5 min vers Home Assistant ; en mode étalonnage, chaque valeur (10 s)
+      - lambda: |-
+          static float somme = 0;
+          static int nb = 0;
+          static uint32_t debut = millis();
+          if (id(mode_etalonnage).state) { somme = 0; nb = 0; debut = millis(); return x; }
+          if (!isnan(x)) { somme += x; nb++; }
+          if (millis() - debut < 300000) return {};
+          float moyenne = nb > 0 ? somme / nb : NAN;
+          somme = 0; nb = 0; debut = millis();
+          return moyenne;
   # Valeurs calculées par l'app Salaisons (perte en %), pour l'écran
   - platform: homeassistant
     id: perte_4
@@ -304,8 +358,8 @@ button:
       - lambda: |-
           float d = id(brut_1).state - id(tare_1);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 1 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_1) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 1 étalonnée : %.6f g/unité", id(echelle_1));
+          id(echelle_c1) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 1 étalonnée : %.6f g/unité", id(echelle_c1));
   - platform: template
     name: Cellule 2 tarer
     icon: mdi:scale-balance
@@ -323,8 +377,8 @@ button:
       - lambda: |-
           float d = id(brut_2).state - id(tare_2);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 2 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_2) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 2 étalonnée : %.6f g/unité", id(echelle_2));
+          id(echelle_c2) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 2 étalonnée : %.6f g/unité", id(echelle_c2));
   - platform: template
     name: Cellule 3 tarer
     icon: mdi:scale-balance
@@ -342,8 +396,8 @@ button:
       - lambda: |-
           float d = id(brut_3).state - id(tare_3);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 3 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_3) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 3 étalonnée : %.6f g/unité", id(echelle_3));
+          id(echelle_c3) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 3 étalonnée : %.6f g/unité", id(echelle_c3));
   - platform: template
     name: Cellule 4 tarer
     icon: mdi:scale-balance
@@ -361,8 +415,8 @@ button:
       - lambda: |-
           float d = id(brut_4).state - id(tare_4);
           if (isnan(d) || fabsf(d) < 1000) { ESP_LOGW("sechoir", "Cellule 4 : écart trop faible, tarer puis accrocher le poids étalon"); return; }
-          id(echelle_4) = id(etalon).state / d;
-          ESP_LOGI("sechoir", "Cellule 4 étalonnée : %.6f g/unité", id(echelle_4));
+          id(echelle_c4) = id(etalon).state / d;
+          ESP_LOGI("sechoir", "Cellule 4 étalonnée : %.6f g/unité", id(echelle_c4));
 
 display:
   - platform: lcd_pcf8574
@@ -384,7 +438,7 @@ display:
       sensor::Sensor *perte[4] = {id(perte_1), id(perte_2), id(perte_3), id(perte_4)};
       text_sensor::TextSensor *nom[4] = {id(nom_1), id(nom_2), id(nom_3), id(nom_4)};
       float tare[4] = {id(tare_1), id(tare_2), id(tare_3), id(tare_4)};
-      float ech[4] = {id(echelle_1), id(echelle_2), id(echelle_3), id(echelle_4)};
+      float ech[4] = {id(echelle_c1), id(echelle_c2), id(echelle_c3), id(echelle_c4)};
       // Ligne 1 : pièce affectée par l'app (ou « Cellule N »)
       std::string n = nom[page]->has_state() ? nom[page]->state : "";
       if (n.empty() || n == "unknown" || n == "unavailable") it.printf(0, 0, "Cellule %d libre", page + 1);
