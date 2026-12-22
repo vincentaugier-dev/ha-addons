@@ -27,10 +27,12 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 
 1. **Ingrédients** — vérifiez le catalogue (*Réglages → Ingrédients*). Ajoutez vos épices ; indiquez une *dose max* pour les ingrédients à surveiller : toute recette qui la dépasse affiche une alerte. Un ingrédient *inactif* n'est plus proposé mais reste dans les recettes existantes.
 2. **Recette** — *Recettes → Nouvelle recette* : produit, objectif de perte, ingrédients en g/kg, **process par défaut**. Cochez *Salage sous vide* et choisissez la règle : **jours par kg**, ou **jours par cm d'épaisseur + n jours** (n = 1 par défaut), avec si besoin une **durée minimale**. Les consignes de température et d'hygrométrie de sèche sont indicatives.
+   La recette peut aussi garder la **composition de la viande** (ex. maigre de porc 85 %, gras de bardière 15 % ; le total doit faire 100 %) et le **temps de préparation** (« 2h30 » ou « 45 » minutes).
 3. **Lot** — *Lots → Nouveau lot* : choisissez la recette, la date et le **process** (celui de la recette est proposé ; « Aucun » laisse les étapes au choix). Saisissez le poids de **chaque pièce avant salage**, et son **épaisseur** si la recette sale en jours/cm (la touche Entrée ajoute une ligne). Le panneau de droite calcule en direct le poids total, la cible, les **quantités à peser**, la date de fin de salage et les étapes du process.
+   **Poids brut de viande** (facultatif) : la viande pesée avant préparation. S'il est saisi, les quantités d'ingrédients et le poids de chaque viande de la composition sont calculés dessus (sinon sur le poids des pièces), et le **rendement** pièces / brut s'affiche. Le **temps de préparation** réel se saisit aussi (celui de la recette est proposé).
    **Fabrication commune** : si la mêlée est faite à plusieurs et partagée, cochez *Fabrication commune* et indiquez le poids total de viande, le nombre total de pièces et les participants. Saisissez seulement **vos** pièces : les quantités d'ingrédients sont calculées sur toute la mêlée, tandis que la perte, les alertes et les étiquettes ne portent que sur vos pièces.
 4. **Étapes** — sur la fiche du lot :
-   - **avec un process**, l'étape suivante est imposée et sa fin prévue se calcule toute seule (voir *Process*). *Terminer le lot* reste possible à tout moment, et *Quitter le process* repasse le lot en étapes libres ;
+   - **avec un process**, l'étape suivante est proposée et sa fin prévue se calcule toute seule (voir *Process*) ; pour **sauter** une étape (ex. pas d'étuvage), choisissez une étape plus loin dans la liste. *Terminer le lot* reste possible à tout moment, et *Quitter le process* repasse le lot en étapes libres ;
    - **sans process**, *Passer à l'étape suivante* propose les étapes actives placées après l'étape en cours (ordre de *Réglages → Étapes*) ; on peut **sauter** des étapes, pas revenir en arrière ;
    - le bloc *Étapes* montre les étapes faites, en cours et **prévues** ; *Corriger* modifie les dates ou les notes d'une étape déjà saisie ;
    - **fumage** : mélange de bois et durée en heures ;
@@ -157,6 +159,7 @@ La base SQLite et les photos (`/data/photos`) sont dans `/data` de l'app : elles
 
 - **« API injoignable » / page vide** : consultez le journal de l'app (onglet *Journal*), puis redémarrez-la.
 - **La mise à jour n'apparaît pas** : *Apps → Installer une app → ⋮ → Vérifier les mises à jour*, puis rechargez la page (Ctrl+F5).
+- **Relevés de cave faux (mauvais capteur choisi)** : corrigez les capteurs dans *Réglages → Cave et alertes* ; l'app propose alors d'effacer les relevés de l'ancien capteur et relit 10 jours d'historique du nouveau. Le bouton *Effacer les relevés de cave* fait la même chose pour les deux mesures.
 - **Pas de courbe « Conditions de cave »** : vérifiez les capteurs dans *Réglages → Cave et alertes* et que le recorder de Home Assistant les enregistre ; les relevés arrivent à la collecte suivante.
 - **Pas de notification sur le téléphone** : le service doit exister dans *Outils de développement → Actions* (ex. `notify.mobile_app_…`) ; vérifiez aussi le niveau choisi.
 - **Revenir à la version précédente** : restaurez la sauvegarde partielle de l'app faite avant la mise à jour.
@@ -188,10 +191,12 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 
 1. **Ingredients** — check the catalogue (*Réglages → Ingrédients*). Add your spices; set a *max dose* on ingredients you want to watch: any recipe exceeding it shows a warning. An *inactive* ingredient is no longer offered but stays in existing recipes.
 2. **Recipe** — *Recettes → Nouvelle recette*: product, loss target, ingredients in g/kg, **default process**. Tick *Salage sous vide* (vacuum curing) and pick the rule: **days per kg**, or **days per cm of thickness + n days** (n = 1 by default), plus an optional **minimum duration**. Drying temperature and humidity are indicative.
+   The recipe can also keep the **meat composition** (e.g. lean pork 85 %, back fat 15 %; the total must be 100 %) and the **preparation time** ("2h30" or "45" minutes).
 3. **Batch** — *Lots → Nouveau lot*: pick the recipe, the date and the **process** (the recipe's one is suggested; "Aucun" leaves stages free). Enter the weight of **each piece before salting**, and its **thickness** if the recipe cures in days/cm (Enter adds a row). The right-hand panel computes live the total weight, the target, the **quantities to weigh out**, the end of curing and the process stages.
+   **Raw meat weight** (optional): the meat weighed before preparation. When entered, ingredient quantities and the weight of each meat of the composition are computed from it (otherwise from the pieces), and the pieces / raw **yield** is shown. The actual **preparation time** can be entered too (the recipe's is suggested).
    **Shared batch** (*Fabrication commune*): if the meat mix is made by several people and shared, tick it and enter the total meat weight, the total number of pieces and the participants. Enter only **your** pieces: ingredient quantities are computed for the whole mix, while loss, alerts and labels cover only your pieces.
 4. **Stages** — on the batch page:
-   - **with a process**, the next stage is set and its planned end is computed (see *Process*). *Terminer le lot* (finish) is always available, and *Quitter le process* switches the batch back to free stages;
+   - **with a process**, the next stage is suggested and its planned end is computed (see *Process*); to **skip** a stage (e.g. no fermentation), pick a later stage in the list. *Terminer le lot* (finish) is always available, and *Quitter le process* switches the batch back to free stages;
    - **without a process**, *Passer à l'étape suivante* offers the active stages placed after the current one (order from *Réglages → Étapes*); stages can be **skipped**, not reversed;
    - the *Étapes* block shows done, current and **planned** stages; *Corriger* edits the dates or notes of a stage already entered;
    - **smoking**: wood blend and duration in hours;
@@ -318,6 +323,7 @@ The SQLite database and the photos (`/data/photos`) live in the app's `/data` fo
 - **"Format d'image non pris en charge" (unsupported image format)**: the browser cannot read the file (often HEIC outside Safari). Set the camera to JPEG ("most compatible") or upload a screenshot.
 - **"API injoignable" (API unreachable) / blank page**: check the app log (*Log* tab), then restart the app.
 - **Update not showing**: *Apps → Install app → ⋮ → Check for updates*, then reload the page (Ctrl+F5).
+- **Wrong cellar readings (wrong sensor picked)**: fix the sensors in *Réglages → Cave et alertes*; the app then offers to delete the old sensor's readings and reads 10 days of history from the new one. The *Effacer les relevés de cave* button does the same for both measurements.
 - **No "Conditions de cave" chart**: check the sensors in *Réglages → Cave et alertes* and that Home Assistant's recorder keeps them; readings arrive at the next collection.
 - **No phone notification**: the service must exist in *Developer tools → Actions* (e.g. `notify.mobile_app_…`); also check the chosen level.
 - **Roll back**: restore the partial backup of the app taken before the update.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- Recettes : composition de la viande (ex. maigre de porc 85 %, gras de bardière 15 %, total contrôlé) et temps de préparation (« 2h30 », « 45 »).
+- Lots : poids brut de viande sur tout lot (plus seulement en fabrication commune) ; les quantités d'ingrédients et le poids de chaque viande sont calculés dessus, rendement pièces / brut affiché ; temps de préparation réel, proposé d'après la recette. Repris sur la fiche PDF.
+- Process : on peut sauter une étape (ex. pas d'étuvage) en choisissant une étape plus loin.
+- Courbe de perte : une couleur par pièce (cellules et pesées manuelles), numéro de pièce au bout de chaque courbe, légende par pièce.
+- Conditions de cave : zones de consigne tracées en pointillés de la couleur de la mesure ; « Effacer les relevés de cave » (Réglages), proposé aussi quand on change de capteur, puis relecture de 10 jours d'historique du nouveau capteur.
+- Migration du schéma v8 → v9.
+
 ## 0.7.2
 
 - Étiquettes : rotation du logo (par quart de tour) et taille du logo (50 à 150 % du QR code) réglables dans Réglages → Étiquettes.

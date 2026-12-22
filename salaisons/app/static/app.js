@@ -246,11 +246,18 @@ async function viewLot(id) {
           l.vitesse_pct_j != null ? [h("div", { class: "sub" }, "Vitesse (72 h, cellules)"), h("div", { class: "big" }, `${fmtN(l.vitesse_pct_j, 2)} %/j`)] : null,
           l.fin_estimee ? [h("div", { class: "sub" }, "Objectif atteint vers (au rythme actuel)"), h("div", { class: "big" }, fmtD(l.fin_estimee))] : null,
           ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${(PHASES[ph.type] || ph.type).toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
+        l.melee_g && !l.commune ? h("section", { class: "panel" },
+          h("div", { class: "sub" }, "Viande brute"), h("div", { class: "big" }, fmtG(l.melee_g)),
+          l.rendement_pct != null ? h("div", { class: "sub" }, `Rendement ${fmtN(l.rendement_pct)} % (pièces / brut)`) : null) : null,
+        l.temps_prep_min || l.recette_temps_prep_min ? h("section", { class: "panel" },
+          h("div", { class: "sub" }, "Temps de préparation"), h("div", { class: "big" }, fmtDuree(l.temps_prep_min || l.recette_temps_prep_min)),
+          l.temps_prep_min ? null : h("div", { class: "sub" }, "indiqué par la recette")) : null,
         l.commune ? h("section", { class: "panel" },
           h("div", { class: "sub" }, "Fabrication commune"), h("div", { class: "big" }, `${l.melee_pieces ? l.melee_pieces + " pièces · " : ""}${fmtG(l.melee_g)}`),
           h("div", { class: "sub" }, `${l.pieces.length} pièce${l.pieces.length > 1 ? "s" : ""} suivie${l.pieces.length > 1 ? "s" : ""} ici`),
           l.participants ? h("div", { style: "margin-top:6px" }, `Avec ${l.participants}`) : null) : null,
-        quantitesPanel(l.quantites, l.quantites_pour_g, l.commune))),
+        compositionPanel(l.composition, l.quantites_pour_g, l.commune),
+        quantitesPanel(l.quantites, l.quantites_pour_g, l.commune, !!l.melee_g))),
   ];
 }
 
@@ -383,13 +390,18 @@ function etapeForm(l) {
   }
   const imposee = l.process && l.phase_courante && l.phase_courante.process_ordre != null;
   const prochaine = imposee ? l.plan.find(p => p.statut === "a_venir") : null;
+  const aVenir = l.plan.filter(p => p.statut === "a_venir");
+  function sauteTexte(code) {
+    const k = aVenir.findIndex(p => p.code === code);
+    return k > 0 ? ` — sauter ${aVenir.slice(0, k).map(p => p.libelle.toLowerCase()).join(", ")}` : "";
+  }
   return h("form", { class: "panel", onsubmit: submit },
     h("h2", {}, imposee ? "Étape suivante du process" : "Passer à l'étape suivante"),
-    imposee ? h("div", { class: "sub" }, prochaine ? `Process ${l.process_nom} : prochaine étape « ${prochaine.libelle} »${prochaine.consigne ? ` — ${prochaine.consigne}` : ""}.` : `Process ${l.process_nom} : toutes les étapes sont faites.`, " ",
+    imposee ? h("div", { class: "sub" }, prochaine ? `Process ${l.process_nom} : prochaine étape « ${prochaine.libelle} »${prochaine.consigne ? ` — ${prochaine.consigne}` : ""}. Pour sauter une étape, choisis une étape plus loin dans la liste.` : `Process ${l.process_nom} : toutes les étapes sont faites.`, " ",
       h("a", { href: "javascript:void 0", onclick: quitterProcess }, "Quitter le process")) : null,
     h("div", { class: "fields" },
       h("label", {}, "Étape", h("select", { onchange: e => { st.type = e.target.value; draw(); } },
-        l.etapes_suivantes.map(t => h("option", { value: t }, t === "termine" ? "Terminer le lot" : PHASES[t])))),
+        l.etapes_suivantes.map((t, i) => h("option", { value: t }, t === "termine" ? "Terminer le lot" : PHASES[t] + (imposee && i ? sauteTexte(t) : ""))))),
       h("label", {}, "Date", h("input", { type: "date", value: st.date, onchange: e => (st.date = e.target.value) }))),
     extra,
     h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Valider l'étape")));
@@ -456,7 +468,8 @@ function sourceLabel(p) {
   return d;
 }
 
-const COULEURS = ["#E07A4F", "#8FB8E0", "#9CCB96", "#E8B04A"];
+const COULEURS = ["#E07A4F", "#8FB8E0", "#9CCB96", "#E8B04A", "#C792EA", "#F28FAD", "#7FD1C7", "#D9C27A"];
+const coulPiece = n => COULEURS[(n - 1) % COULEURS.length];
 function courbeSVG(cb, pl) {
   const W = 640, H = 240, L = 44, R = 44, T = 12, B = 28;
   const { t0, t1, t } = pl || plageCourbes(cb, null, cb.debut);
@@ -469,16 +482,28 @@ function courbeSVG(cb, pl) {
     g += `<text x="${x}" y="${H - 8}" text-anchor="middle" fill="#B5A99C" font-size="11">J${d}</text>`; }
   g += `<line x1="${L}" x2="${W - R}" y1="${Y(cb.objectif)}" y2="${Y(cb.objectif)}" stroke="#9CCB96" stroke-dasharray="5 5"/>`;
   g += `<text x="${W - R}" y="${Y(cb.objectif) - 5}" text-anchor="end" fill="#9CCB96" font-size="11">objectif ${cb.objectif} %</text>`;
-  cb.series.forEach((s, i) => {
+  // pesées manuelles : une ligne fine pointillée par pièce, dans la couleur de la pièce
+  const parPiece = {};
+  for (const p of cb.pesees) (parPiece[p.numero] ||= []).push(p);
+  for (const [n, ps] of Object.entries(parPiece)) {
+    if (ps.length < 2 || cb.series.some(s => s.numero == n)) continue;
+    const pts = ps.sort((a, b) => t(a.le) - t(b.le)).map(p => `${X(t(p.le)).toFixed(1)},${Y(p.perte).toFixed(1)}`).join(" ");
+    g += `<polyline points="${pts}" fill="none" stroke="${coulPiece(+n)}" stroke-width="1.6" stroke-dasharray="4 3" stroke-linejoin="round"/>`;
+    const d = ps[ps.length - 1];
+    g += `<text x="${X(t(d.le)) + 7}" y="${Y(d.perte) + 4}" fill="${coulPiece(+n)}" font-size="11" font-weight="600">#${n}</text>`;
+  }
+  cb.series.forEach(s => {
     const pts = s.points.map(p => `${X(t(p[0])).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
-    g += `<polyline points="${pts}" fill="none" stroke="${COULEURS[i % 4]}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    g += `<polyline points="${pts}" fill="none" stroke="${coulPiece(s.numero)}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const d = s.points[s.points.length - 1];
+    if (d) g += `<text x="${X(t(d[0])) + 4}" y="${Y(d[1]) + 4}" fill="${coulPiece(s.numero)}" font-size="11" font-weight="600">#${s.numero}</text>`;
   });
   if (cb.fin_estimee && cb.series.length) {
     const der = cb.series.map(s => s.points[s.points.length - 1]);
     const tx = Math.max(...der.map(p => t(p[0]))), py = der.reduce((a, p) => a + p[1], 0) / der.length;
     g += `<line x1="${X(tx)}" y1="${Y(py)}" x2="${X(t(cb.fin_estimee))}" y2="${Y(cb.objectif)}" stroke="#E07A4F" stroke-opacity=".6" stroke-width="2" stroke-dasharray="4 5"/>`;
   }
-  for (const p of cb.pesees) g += `<circle cx="${X(t(p.le))}" cy="${Y(p.perte)}" r="3.5" fill="#F3EDE6" stroke="#17130F" stroke-width="1"/>`;
+  for (const p of cb.pesees) g += `<circle cx="${X(t(p.le))}" cy="${Y(p.perte)}" r="4" fill="${coulPiece(p.numero)}" stroke="#17130F" stroke-width="1.2"><title>Pièce #${p.numero} : ${fmtN(p.perte)} %</title></circle>`;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", "100%");
   svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Courbe de perte en pourcentage depuis le début du lot");
@@ -487,8 +512,8 @@ function courbeSVG(cb, pl) {
 }
 function legende(cb) {
   return h("div", { class: "row sub" },
-    cb.series.map((s, i) => h("span", { style: `color:${COULEURS[i % 4]}` }, `━ pièce #${s.numero} (cellule)`)),
-    cb.pesees.length ? h("span", { style: "color:#F3EDE6" }, "● pesées manuelles") : null,
+    [...new Set([...cb.series.map(s => s.numero), ...cb.pesees.map(p => p.numero)])].sort((a, b) => a - b).map(n =>
+      h("span", { style: `color:${coulPiece(n)}` }, cb.series.some(s => s.numero === n) ? `━ pièce #${n} (cellule)` : `● pièce #${n} (pesées)`)),
     cb.fin_estimee ? h("span", { style: "color:#E07A4F" }, "┅ projection") : null,
     h("span", { style: "color:#9CCB96" }, "┅ objectif"));
 }
@@ -499,30 +524,57 @@ function dureeTexte(e) {
     objectif: "jusqu'à l'objectif de perte", libre: "durée libre" }[e.duree_mode] + mini;
 }
 
-/* Fabrication commune : la mêlée est préparée à plusieurs, seules les pièces gardées ici sont suivies. */
-function communeFields(st, onchange) {
+/* Temps de préparation saisi à la main : « 2h30 », « 2 h », « 45 » (minutes). */
+function lireDuree(v) {
+  const t = String(v || "").trim().toLowerCase().replace(",", ".");
+  if (!t) return null;
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*h\s*(\d+)?\s*(?:min|mn)?$/);
+  if (m) return Math.round(parseFloat(m[1]) * 60 + (m[2] ? +m[2] : 0));
+  const n = t.match(/^(\d+)\s*(?:min|mn)?$/);
+  return n ? +n[1] : NaN;
+}
+const fmtDuree = m => m == null ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
+
+/* Viande du lot : poids brut (toute la mêlée si fabrication commune), temps de préparation, fabrication commune. */
+function viandeFields(st, onchange) {
   const box = h("div", { class: "fields" });
   function draw() {
     box.style.display = st.commune ? "" : "none";
     box.replaceChildren(
-      h("label", {}, "Poids total de viande (g)", h("input", { inputmode: "decimal", value: st.melee, placeholder: "ex. 11500", oninput: e => { st.melee = e.target.value; onchange(); } })),
       h("label", {}, "Nombre total de pièces", h("input", { inputmode: "numeric", value: st.meleeN, placeholder: "ex. 25", oninput: e => { st.meleeN = e.target.value; onchange(); } })),
       h("label", { style: "flex:2 1 260px" }, "Participants", h("input", { value: st.participants, placeholder: "ex. Paul, Marie, Jean", oninput: e => { st.participants = e.target.value; } })));
   }
   draw();
+  const prep = h("input", { name: "prep", value: st.prep, placeholder: "ex. 2h30", oninput: e => { st.prep = e.target.value; st.prepSaisi = true; } });
+  st.majPrep = v => { if (!st.prepSaisi) { st.prep = v; prep.value = v; } };
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" },
+    h("div", { class: "fields" },
+      h("label", {}, "Poids brut de viande (g)", h("input", { inputmode: "decimal", value: st.melee, placeholder: "facultatif, ex. 11500", oninput: e => { st.melee = e.target.value; onchange(); } })),
+      h("label", {}, "Temps de préparation", prep)),
+    h("div", { class: "sub" }, "Poids brut : la viande pesée avant préparation (maigre + gras). S'il est saisi, les quantités d'ingrédients et la composition sont calculées dessus ; sinon sur le poids des pièces."),
     h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.commune, onchange: e => { st.commune = e.target.checked; draw(); onchange(); } }),
       "Fabrication commune : la mêlée est faite à plusieurs, je ne suis ici que mes pièces"),
-    box,
-    h("div", { class: "sub" }, "Les quantités d'ingrédients sont alors calculées sur le poids total de viande ; perte, alertes et étiquettes ne portent que sur les pièces saisies."));
+    box);
 }
-const communeBody = st => st.commune && num(st.melee) > 0
-  ? { melee_g: num(st.melee), melee_pieces: num(st.meleeN) ? Math.round(num(st.meleeN)) : null, participants: st.participants.trim() || null }
-  : { melee_g: null, melee_pieces: null, participants: null };
+function viandeBody(st) {
+  const brut = num(st.melee) > 0 ? num(st.melee) : null, commune = st.commune && !!brut, prep = lireDuree(st.prep);
+  if (Number.isNaN(prep)) throw new Error("Temps de préparation : écris par exemple 2h30 ou 45 (minutes)");
+  return { melee_g: brut, commune, melee_pieces: commune && num(st.meleeN) ? Math.round(num(st.meleeN)) : null,
+    participants: commune ? st.participants.trim() || null : null, temps_prep_min: prep };
+}
 
-function quantitesPanel(qs, total, commune) {
+function compositionPanel(compo, base, commune) {
+  if (!compo || !compo.length) return null;
   return h("section", { class: "panel" },
-    h("h2", {}, `Quantités pour ${fmtG(total || 0)}${commune ? " de mêlée" : ""}`),
+    h("h2", {}, `Viande${base ? ` pour ${fmtG(base)}` : ""}${commune ? " de mêlée" : ""}`),
+    h("table", {}, h("tbody", {}, compo.map(x => h("tr", {},
+      h("td", {}, x.nom), h("td", { class: "num muted" }, `${fmtN(x.pct)} %`),
+      h("td", { class: "num" }, base ? h("strong", {}, fmtG(base * x.pct / 100)) : "—"))))));
+}
+
+function quantitesPanel(qs, total, commune, brut) {
+  return h("section", { class: "panel" },
+    h("h2", {}, `Quantités pour ${fmtG(total || 0)}${commune ? " de mêlée" : brut ? " de viande brute" : ""}`),
     qs.length ? h("table", {}, h("tbody", {}, qs.map(q => h("tr", {},
       h("td", {}, q.nom), h("td", { class: "num muted" }, `${fmtN(q.g_par_kg)} g/kg`), h("td", { class: "num" }, h("strong", {}, `${fmtN(q.quantite_g)} g`))))))
       : h("div", { class: "sub" }, "Aucun ingrédient dans la recette."));
@@ -533,7 +585,7 @@ async function viewLotNew() {
   if (!recettes.length) return [h("h1", {}, "Nouveau lot"), h("div", { class: "empty" }, "Aucune recette. ", h("a", { href: "#/recettes/nouveau" }, "Créer une recette"))];
   const actifs = procs.filter(p => p.actif);
   const procDefaut = r => r.process_id || (actifs.find(p => p.produit_type_id === r.produit_type_id) || {}).id || "";
-  const st = { recette: recettes[0], debut: today(), pieces: [{ poids: "", ep: "" }], process: procDefaut(recettes[0]), commune: false, melee: "", meleeN: "", participants: "" };
+  const st = { recette: recettes[0], debut: today(), pieces: [{ poids: "", ep: "" }], process: procDefaut(recettes[0]), commune: false, melee: "", meleeN: "", participants: "", prep: fmtDuree(recettes[0].temps_prep_min) };
   const piecesBox = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
   const side = h("aside", { class: "side" });
   const selProc = h("select", { name: "process", onchange: e => { st.process = e.target.value ? +e.target.value : ""; refresh(); } });
@@ -541,7 +593,7 @@ async function viewLotNew() {
     selProc.replaceChildren(h("option", { value: "" }, "Aucun — étapes au choix"),
       ...actifs.map(p => h("option", { value: p.id, selected: p.id === st.process }, `${p.nom}${p.type_libelle ? ` (${p.type_libelle})` : ""}`)));
   }
-  const selRec = h("select", { onchange: e => { st.recette = recettes.find(r => r.id == e.target.value); st.process = procDefaut(st.recette); drawProc(); drawPieces(); refresh(); } },
+  const selRec = h("select", { onchange: e => { st.recette = recettes.find(r => r.id == e.target.value); st.process = procDefaut(st.recette); st.majPrep?.(fmtDuree(st.recette.temps_prep_min)); drawProc(); drawPieces(); refresh(); } },
     recettes.map(r => h("option", { value: r.id }, `${r.type_libelle} — ${r.nom} (v${r.version})`)));
   const enCm = () => st.recette.salage_mode === "cm" && !!st.recette.jours_salage_par_cm;
 
@@ -562,7 +614,7 @@ async function viewLotNew() {
   function refresh() {
     const r = st.recette, ps = st.pieces.map(p => ({ poids: num(p.poids), ep: num(p.ep) })).filter(p => p.poids > 0);
     const poids = ps.map(p => p.poids), total = poids.reduce((a, b) => a + b, 0);
-    const melee = st.commune && num(st.melee) > 0 ? num(st.melee) : null, base = melee || total;
+    const brut = num(st.melee) > 0 ? num(st.melee) : null, melee = st.commune ? brut : null, base = brut || total;
     const qs = r.ingredients.map(l => ({ nom: l.nom, g_par_kg: l.g_par_kg, quantite_g: Math.round(l.g_par_kg * base / 100) / 10 }));
     let salage = null;
     const regle = regleSalage(r);
@@ -576,12 +628,14 @@ async function viewLotNew() {
       h("ol", { class: "steps" }, pr.etapes.map(e => h("li", {}, h("strong", {}, e.libelle), h("span", { class: "sub" }, ` · ${dureeTexte(e)}`))))) : null;
     side.replaceChildren(...[
       h("section", { class: "panel" },
-        melee ? [h("div", { class: "sub" }, `Mêlée commune${num(st.meleeN) ? ` · ${Math.round(num(st.meleeN))} pièces` : ""}`), h("div", { class: "big" }, fmtG(melee))] : null,
+        brut ? [h("div", { class: "sub" }, melee ? `Mêlée commune${num(st.meleeN) ? ` · ${Math.round(num(st.meleeN))} pièces` : ""}` : "Viande brute"), h("div", { class: "big" }, fmtG(brut)),
+          !melee && total ? h("div", { class: "sub" }, `Rendement ${fmtN(total / brut * 100)} % (pièces / brut)`) : null] : null,
         h("div", { class: "sub" }, `${poids.length} pièce${poids.length > 1 ? "s" : ""} ${melee ? "suivie" + (poids.length > 1 ? "s" : "") + " ici" : "· poids total"}`), h("div", { class: "big" }, fmtG(total)),
         h("div", { class: "sub" }, `Cible −${fmtN(r.objectif_perte_pct)} %`), h("div", { class: "big" }, fmtG(total * (1 - r.objectif_perte_pct / 100))),
         salage),
       etapesProc,
-      quantitesPanel(qs, base, !!melee),
+      compositionPanel(r.composition, base, !!melee),
+      quantitesPanel(qs, base, !!melee, !!brut),
       r.alertes.length ? h("div", { class: "alert" }, r.alertes.join(" · ")) : null].filter(Boolean));
   }
 
@@ -591,7 +645,7 @@ async function viewLotNew() {
     if (!pieces.length) return toast("Saisis au moins une pièce", true);
     if (enCm() && pieces.some(p => !p.epaisseur_cm) && !confirm("Épaisseur manquante pour certaines pièces : leur durée de salage ne sera pas calculée. Continuer ?")) return;
     try {
-      const lot = await api("lots", { method: "POST", body: { recette_id: st.recette.id, debut: st.debut, pieces, process_id: st.process || null, notes: e.target.notes.value || null, ...communeBody(st) } });
+      const lot = await api("lots", { method: "POST", body: { recette_id: st.recette.id, debut: st.debut, pieces, process_id: st.process || null, notes: e.target.notes.value || null, ...viandeBody(st) } });
       toast(`Lot ${lot.code} créé`); location.hash = `#/lots/${lot.id}`;
     } catch (err) { toast(err.message, true); }
   }
@@ -607,7 +661,7 @@ async function viewLotNew() {
           h("label", {}, "Process", selProc)),
         h("div", {}, h("h2", {}, "Pièces — poids avant salage"), h("div", { class: "sub", style: "margin:-6px 0 12px" }, "Entrée ajoute une ligne. L'épaisseur est demandée quand la recette sale en jours par cm."), piecesBox),
         h("button", { type: "button", class: "btn", style: "align-self:flex-start", onclick: () => { st.pieces.push({ poids: "", ep: "" }); drawPieces(true); } }, "+ Ajouter une pièce"),
-        communeFields(st, refresh),
+        viandeFields(st, refresh),
         h("label", {}, "Notes", h("textarea", { name: "notes", placeholder: "Origine de la viande, boucher, remarques…" })),
         h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Créer le lot"), h("a", { class: "btn", href: "#/" }, "Annuler"))),
       side),
@@ -640,8 +694,23 @@ async function viewRecetteForm(id) {
     lignes: rec ? rec.ingredients.map(l => ({ ingredient_id: l.ingredient_id, g_par_kg: String(l.g_par_kg) })) : [{ ingredient_id: "", g_par_kg: "" }],
     salage: rec ? !!regleSalage(rec) : true,
     mode: rec?.salage_mode || "kg",
+    compo: rec ? rec.composition.map(x => ({ nom: x.nom, pct: String(x.pct).replace(".", ",") })) : [],
   };
   const box = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+  const compoBox = h("div", { style: "display:flex;flex-direction:column;gap:8px" }), compoTot = h("div", { class: "sub" });
+  function totCompo() {
+    const t = st.compo.reduce((a, x) => a + (num(x.pct) || 0), 0);
+    compoTot.textContent = st.compo.length ? `Total : ${fmtN(t)} %${Math.abs(t - 100) > 0.5 ? " — doit faire 100 %" : ""}` : "Ex. saucisson : maigre de porc 85 %, gras de bardière 15 %.";
+    compoTot.classList.toggle("warn-txt", st.compo.length > 0 && Math.abs(t - 100) > 0.5);
+  }
+  function drawCompo() {
+    compoBox.replaceChildren(...st.compo.map((x, i) => h("div", { class: "row" },
+      h("input", { value: x.nom, placeholder: i ? "ex. Gras de bardière" : "ex. Maigre de porc", style: "flex:1 1 220px", "aria-label": "Viande ou gras", oninput: e => { x.nom = e.target.value; } }),
+      h("input", { inputmode: "decimal", value: x.pct, placeholder: "%", style: "width:90px", "aria-label": "Part en %", oninput: e => { x.pct = e.target.value; totCompo(); } }),
+      h("span", { class: "muted" }, "%"),
+      h("button", { type: "button", class: "btn sm icon", "aria-label": "Retirer", onclick: () => { st.compo.splice(i, 1); drawCompo(); } }, "×"))));
+    totCompo();
+  }
   const alertBox = h("div");
   const champKg = h("label", {}, "Jours par kg",
       h("input", { name: "jours", type: "text", inputmode: "decimal", value: rec?.jours_salage_par_kg ?? "", placeholder: "ex. 4" }));
@@ -695,8 +764,12 @@ async function viewRecetteForm(id) {
       process_id: f.process.value ? +f.process.value : null,
       seche_temp_c: num(f.temp.value), seche_hr_pct: num(f.hr.value), notes: f.notes.value || null,
       ingredients: lignes.map(l => ({ ingredient_id: +l.ingredient_id, g_par_kg: num(l.g_par_kg) })),
+      composition: st.compo.filter(x => x.nom.trim() || num(x.pct)).map(x => ({ nom: x.nom.trim(), pct: num(x.pct) })),
+      temps_prep_min: lireDuree(f.prep.value),
       nouvelle_version: e.submitter && e.submitter.name === "version",
     };
+    if (Number.isNaN(body.temps_prep_min)) return toast("Temps de préparation : écris par exemple 2h30 ou 45 (minutes)", true);
+    if (body.composition.some(x => !x.nom || !(x.pct > 0))) return toast("Composition : un nom et un pourcentage par ligne", true);
     if (st.salage && st.mode === "kg" && !body.jours_salage_par_kg) return toast("Indique la durée de salage en jours/kg", true);
     if (st.salage && st.mode === "cm" && !body.jours_salage_par_cm) return toast("Indique la durée de salage en jours/cm", true);
     try {
@@ -713,7 +786,7 @@ async function viewRecetteForm(id) {
     catch (err) { toast(err.message, true); }
   }
 
-  draw(); drawMode();
+  draw(); drawMode(); drawCompo();
   salageField.style.display = st.salage ? "" : "none";
   return [
     h("div", { class: "head" },
@@ -734,6 +807,9 @@ async function viewRecetteForm(id) {
         h("div", { class: "row", style: "margin-top:10px" },
           h("button", { type: "button", class: "btn sm", onclick: () => { st.lignes.push({ ingredient_id: "", g_par_kg: "" }); draw(); } }, "+ Ajouter un ingrédient"),
           h("a", { href: "#/ingredients", class: "sub" }, "Gérer le catalogue"))),
+      h("div", {}, h("h2", {}, "Composition de la viande"), compoBox, compoTot,
+        h("button", { type: "button", class: "btn sm", style: "margin-top:10px", onclick: () => { st.compo.push({ nom: "", pct: "" }); drawCompo(); } }, "+ Ajouter une viande ou un gras")),
+      h("div", { class: "fields" }, h("label", {}, "Temps de préparation", h("input", { name: "prep", value: fmtDuree(rec?.temps_prep_min), placeholder: "ex. 2h30" }))),
       alertBox,
       h("label", {}, "Notes", h("textarea", { name: "notes", value: rec?.notes ?? "" })),
       rec && rec.nb_lots ? h("div", { class: "sub" }, `Utilisée par ${rec.nb_lots} lot${rec.nb_lots > 1 ? "s" : ""}. « Corriger » modifie cette version, y compris pour ces lots. « Nouvelle version » crée la v${rec.version + 1} et laisse ces lots sur la v${rec.version}.`) : null,
@@ -1208,8 +1284,11 @@ function climatSVG(cl, pl) {
   const X = v => L + (v - t0) / (t1 - t0) * (W - L - R);
   const YT = v => T + (1 - (v - tMin) / (tMax - tMin)) * (H - T - B), YH = v => T + (1 - (v - hMin) / (hMax - hMin)) * (H - T - B);
   let g = "";
-  if (cl.consigne_temp != null) g += `<rect x="${L}" width="${W - L - R}" y="${YT(cl.consigne_temp + cl.ecart_temp)}" height="${YT(cl.consigne_temp - cl.ecart_temp) - YT(cl.consigne_temp + cl.ecart_temp)}" fill="#E8B04A" fill-opacity=".10"/>`;
-  if (cl.consigne_hr != null) g += `<rect x="${L}" width="${W - L - R}" y="${YH(cl.consigne_hr + cl.ecart_hr)}" height="${YH(cl.consigne_hr - cl.ecart_hr) - YH(cl.consigne_hr + cl.ecart_hr)}" fill="#8FB8E0" fill-opacity=".10"/>`;
+  // zones de consigne : fond léger + bornes en pointillés de la couleur de la mesure, pour ne pas les confondre
+  const zone = (haut, bas, coul) => `<rect x="${L}" width="${W - L - R}" y="${haut}" height="${bas - haut}" fill="${coul}" fill-opacity=".07"/>`
+    + [haut, bas].map(y => `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="${coul}" stroke-opacity=".7" stroke-dasharray="5 4"/>`).join("");
+  if (cl.consigne_temp != null) g += zone(YT(cl.consigne_temp + cl.ecart_temp), YT(cl.consigne_temp - cl.ecart_temp), "#E8B04A");
+  if (cl.consigne_hr != null) g += zone(YH(cl.consigne_hr + cl.ecart_hr), YH(cl.consigne_hr - cl.ecart_hr), "#8FB8E0");
   for (let i = 0; i <= 4; i++) {
     const y = T + i / 4 * (H - T - B), vt = tMax - i / 4 * (tMax - tMin), vh = hMax - i / 4 * (hMax - hMin);
     g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#3A2E25"/>`;
@@ -1246,7 +1325,7 @@ function climatPanel(cl, pl) {
     h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Conditions de cave"), b ? indPill(b.indicateur, b.part_consigne != null ? `Dans la consigne ${b.part_consigne} % du temps de sèche` : null) : null),
     climatSVG(cl, pl),
     h("div", { class: "row sub" }, h("span", { style: "color:#E8B04A" }, "━ température"), h("span", { style: "color:#8FB8E0" }, "━ hygrométrie"),
-      cons ? h("span", {}, `zones : consigne ${cons}`) : h("span", {}, "pas de consigne (recette ou réglages)")),
+      cons ? h("span", {}, `┅ zones de consigne : ${cons}`) : h("span", {}, "pas de consigne (recette ou réglages)")),
     b ? h("div", { class: "kpis" },
       h("div", {}, h("div", { class: "sub" }, "Température pendant la sèche"), h("div", { class: "big" }, b.temp_moy != null ? `${fmtN(b.temp_moy)} °C` : "—"), b.temp_min != null ? h("div", { class: "sub" }, `${fmtN(b.temp_min)} à ${fmtN(b.temp_max)} °C`) : null),
       h("div", {}, h("div", { class: "sub" }, "Hygrométrie pendant la sèche"), h("div", { class: "big" }, b.hr_moy != null ? `${fmtN(b.hr_moy, 0)} %` : "—"), b.hr_min != null ? h("div", { class: "sub" }, `${fmtN(b.hr_min, 0)} à ${fmtN(b.hr_max, 0)} %`) : null),
@@ -1263,8 +1342,18 @@ function reglagesCave(reg, cap) {
       await api("reglages", { method: "PUT", body: Object.fromEntries(["capteur_temperature", "capteur_humidite", "consigne_temperature", "consigne_humidite",
         "alerte_ecart_temperature", "alerte_ecart_humidite", "alerte_duree_hors_consigne", "alerte_vitesse_max", "alerte_vitesse_min",
         "alerte_cellule_muette_h", "notification_service", "notification_niveau"].map(k => [k, v(k)])) });
-      toast("Réglages de la cave enregistrés");
+      const changes = [["temperature", "capteur_temperature"], ["humidite", "capteur_humidite"]].filter(([, k]) => reg[k] && v(k) !== reg[k]);
+      for (const [, k] of changes) reg[k] = v(k);
+      if (changes.length && confirm("Capteur changé : effacer les relevés de l'ancien capteur et relire 10 jours d'historique du nouveau ?")) {
+        for (const [col] of changes) await api(`climat?colonne=${col}`, { method: "DELETE" });
+        toast("Réglages enregistrés, relevés de cave remplacés");
+      } else toast("Réglages de la cave enregistrés");
     } catch (err) { toast(err.message, true); }
+  }
+  async function effacer() {
+    if (!confirm("Effacer tous les relevés de température et d'hygrométrie de la cave ? Les 10 derniers jours seront relus depuis les capteurs réglés ci-dessus (s'ils sont enregistrés).")) return;
+    try { const r = await api("climat?colonne=toutes", { method: "DELETE" }); toast(`${r.effaces} relevés effacés${r.relus ? `, ${r.relus} relus` : ""}`); }
+    catch (err) { toast(err.message, true); }
   }
   async function tester() {
     try { const r = await api("alertes/evaluer", { method: "POST" });
@@ -1297,13 +1386,14 @@ function reglagesCave(reg, cap) {
       h("label", {}, "À partir du niveau", h("select", { name: "notification_niveau" },
         Object.entries(NIV_ALERTE).map(([k, l]) => h("option", { value: k, selected: reg.notification_niveau === k }, l))))),
     h("div", { class: "sub" }, "Chaque nouvelle alerte crée une notification dans Home Assistant. Avec un service notify (application mobile), elle t'arrive aussi sur le téléphone."),
-    h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"), h("button", { type: "button", class: "btn", onclick: tester }, "Vérifier les alertes maintenant"), h("a", { class: "btn", href: "#/alertes" }, "Voir les alertes")));
+    h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"), h("button", { type: "button", class: "btn", onclick: tester }, "Vérifier les alertes maintenant"), h("a", { class: "btn", href: "#/alertes" }, "Voir les alertes"),
+      h("button", { type: "button", class: "btn danger", style: "margin-left:auto", onclick: effacer }, "Effacer les relevés de cave")));
 }
 
 async function viewLotModifier(id) {
   const [l, recettes] = await Promise.all([api(`lots/${id}`), api("recettes")]);
   const st = { recette: recettes.find(r => r.id === l.recette_id) || { id: l.recette_id, salage_mode: l.salage_mode, jours_salage_par_cm: l.jours_salage_par_cm },
-    commune: !!l.melee_g, melee: l.melee_g ? String(l.melee_g).replace(".", ",") : "", meleeN: l.melee_pieces ? String(l.melee_pieces) : "", participants: l.participants || "",
+    commune: !!l.commune, prep: fmtDuree(l.temps_prep_min), prepSaisi: true, melee: l.melee_g ? String(l.melee_g).replace(".", ",") : "", meleeN: l.melee_pieces ? String(l.melee_pieces) : "", participants: l.participants || "",
     pieces: l.pieces.map(p => ({ id: p.id, numero: p.numero, poids: String(p.poids_depart_g).replace(".", ","), ep: p.epaisseur_cm != null ? String(p.epaisseur_cm).replace(".", ",") : "", mesures: p.nb_mesures + p.pesees.length })) };
   const enCm = () => st.recette.salage_mode === "cm" && !!st.recette.jours_salage_par_cm;
   const box = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
@@ -1327,7 +1417,7 @@ async function viewLotModifier(id) {
     const suppr = l.pieces.length - pieces.filter(p => p.id).length;
     if (suppr && !confirm(`${suppr} pièce${suppr > 1 ? "s" : ""} retirée${suppr > 1 ? "s" : ""} du lot. Enregistrer ?`)) return;
     try {
-      await api(`lots/${l.id}`, { method: "PUT", body: { debut: f.debut.value, notes: f.notes.value || null, recette_id: +f.recette.value, pieces, ...communeBody(st) } });
+      await api(`lots/${l.id}`, { method: "PUT", body: { debut: f.debut.value, notes: f.notes.value || null, recette_id: +f.recette.value, pieces, ...viandeBody(st) } });
       toast(`Lot ${l.code} modifié`); location.hash = `#/lots/${l.id}`;
     } catch (err) { toast(err.message, true); }
   }
@@ -1343,7 +1433,7 @@ async function viewLotModifier(id) {
       h("div", {}, h("h2", {}, "Pièces — poids avant salage"), box),
       h("button", { type: "button", class: "btn", style: "align-self:flex-start", onclick: () => { st.pieces.push({ id: null, poids: "", ep: "", mesures: 0 }); draw(); } }, "+ Ajouter une pièce"),
       h("div", { class: "sub" }, "La durée prévue de l'étape en cours (salage) est recalculée avec les nouveaux poids et épaisseurs."),
-      communeFields(st, () => {}),
+      viandeFields(st, () => {}),
       h("label", {}, "Notes", h("textarea", { name: "notes", value: l.notes ?? "" })),
       h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer"), h("a", { class: "btn", href: `#/lots/${l.id}` }, "Annuler"))),
   ];

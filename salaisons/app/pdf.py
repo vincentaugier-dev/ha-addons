@@ -152,7 +152,17 @@ def fiche_lot(lot: dict) -> bytes:
     table(["Étape", "Début", "Fin", "Détails"], rows, [52, 24, 30, w - 106], ["L", "L", "L", "L"])
 
     # Recette
-    h2(f"Quantités pour {_g(lot['quantites_pour_g'])}" + (" de mêlée (fabrication commune)" if lot["commune"] else ""))
+    if lot.get("composition"):
+        h2(f"Viande - {_g(lot['quantites_pour_g'])}")
+        table(["Composant", "Part", "Poids"],
+              [[x["nom"], f"{x['pct']:g} %".replace(".", ","), _g(x["poids_g"])] for x in lot["composition"]],
+              [80, 40, 40], ["L", "R", "R"])
+    prep = lot.get("temps_prep_min") or lot.get("recette_temps_prep_min")
+    if prep:
+        doc.set_font("Helvetica", size=9)
+        doc.multi_cell(w, 5, _t(f"Temps de préparation : {prep // 60} h {prep % 60:02d}" if prep >= 60 else f"Temps de préparation : {prep} min")
+                       + ("" if lot.get("temps_prep_min") else _t(" (indiqué par la recette)")), new_x="LMARGIN", new_y="NEXT")
+    h2(f"Quantités pour {_g(lot['quantites_pour_g'])}" + (" de mêlée (fabrication commune)" if lot["commune"] else " de viande brute" if lot.get("melee_g") else ""))
     table(["Ingrédient", "Dose", "Quantité"],
           [[q["nom"], f"{q['g_par_kg']:g} g/kg", f"{q['quantite_g']:g} g".replace(".", ",")] for q in lot["quantites"]],
           [80, 40, 40], ["L", "R", "R"])

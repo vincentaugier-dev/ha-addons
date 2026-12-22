@@ -244,6 +244,14 @@ MIGRATIONS: list[str] = [
     ALTER TABLE lot ADD COLUMN melee_pieces INTEGER;
     ALTER TABLE lot ADD COLUMN participants TEXT;
     """,
+    # 9 — composition de la viande (maigre / gras…) et temps de préparation ; poids brut sur tous les lots
+    """
+    ALTER TABLE recette ADD COLUMN composition TEXT;          -- JSON [{"nom": "Maigre de porc", "pct": 85}, …]
+    ALTER TABLE recette ADD COLUMN temps_prep_min INTEGER;
+    ALTER TABLE lot ADD COLUMN temps_prep_min INTEGER;
+    ALTER TABLE lot ADD COLUMN commune INTEGER NOT NULL DEFAULT 0;
+    UPDATE lot SET commune = 1 WHERE melee_g IS NOT NULL;   -- melee_g devient le poids brut de viande, pour tout lot
+    """,
 ]
 
 

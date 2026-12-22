@@ -258,6 +258,20 @@ def ha_capteurs() -> dict:
         return {"temperature": [], "humidite": [], "notify": []}
 
 
+@router.delete("/climat")
+def effacer_climat(colonne: str = "toutes") -> dict:
+    """Efface les relevés de cave (ex. mauvais capteur choisi), puis relit l'historique du capteur réglé (10 jours)."""
+    cols = {"temperature": ["temperature"], "humidite": ["humidite"], "toutes": ["temperature", "humidite"]}.get(colonne)
+    if not cols:
+        raise HTTPException(422, "colonne : temperature, humidite ou toutes")
+    with db.connect() as c:
+        for col in cols:
+            c.execute(f"UPDATE climat SET {col} = NULL")
+        n = c.execute("DELETE FROM climat WHERE temperature IS NULL AND humidite IS NULL").rowcount
+        relus = collecter_climat(c)
+        return {"effaces": n, "relus": relus}
+
+
 @router.get("/climat")
 def get_climat(debut: str, fin: str | None = None) -> list[dict]:
     with db.connect() as c:

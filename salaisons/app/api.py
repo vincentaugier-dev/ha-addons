@@ -1,4 +1,5 @@
 """API REST : catalogue d'ingrédients, recettes versionnées, lots et pièces."""
+import json
 import math
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -191,6 +192,11 @@ class LigneIn(BaseModel):
     g_par_kg: float = Field(gt=0, le=200)
 
 
+class CompoIn(BaseModel):
+    nom: str = Field(min_length=1, max_length=60)
+    pct: float = Field(gt=0, le=100)
+
+
 class RecetteIn(BaseModel):
     produit_type_id: int
     nom: str = Field(min_length=1, max_length=80)
@@ -205,6 +211,8 @@ class RecetteIn(BaseModel):
     salage_min_jours: int | None = Field(default=None, ge=1, le=90)
     notes: str | None = None
     ingredients: list[LigneIn] = []
+    composition: list[CompoIn] = Field(default=[], max_length=10)   # viandes et gras, en % de la viande
+    temps_prep_min: int | None = Field(default=None, ge=1, le=6000)
     nouvelle_version: bool = False     # recette déjà utilisée : True crée la version suivante, False corrige celle-ci
 
 
@@ -216,6 +224,7 @@ def _recette(c, rid: int) -> dict:
     if not r:
         raise HTTPException(404, "Recette introuvable")
     out = dict(r)
+    out["composition"] = json.loads(out["composition"]) if out.get("composition") else []
     out["ingredients"] = rows(c.execute("""
         SELECT ri.ingredient_id, i.nom, i.categorie, ri.g_par_kg, i.dose_max_g_par_kg
         FROM recette_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id
@@ -223,6 +232,9 @@ def _recette(c, rid: int) -> dict:
     out["alertes"] = [
         f"{l['nom']} : {l['g_par_kg']:g} g/kg dépasse la dose max de {l['dose_max_g_par_kg']:g} g/kg"
         for l in out["ingredients"] if l["dose_max_g_par_kg"] and l["g_par_kg"] > l["dose_max_g_par_kg"]]
+    tot = sum(x["pct"] for x in out["composition"])
+    if out["composition"] and abs(tot - 100) > 0.5:
+        out["alertes"].append(f"Composition de la viande : {tot:g} % au total au lieu de 100 %".replace(".", ","))
     return out
 
 
@@ -268,11 +280,16 @@ def create_recette(body: RecetteIn) -> dict:
 
 
 CHAMPS_RECETTE = ("produit_type_id", "objectif_perte_pct", "salage_mode", "jours_salage_par_kg", "jours_salage_par_cm",
-                  "salage_ajout_jours", "salage_min_jours", "process_id", "seche_temp_c", "seche_hr_pct", "notes")
+                  "salage_ajout_jours", "salage_min_jours", "process_id", "seche_temp_c", "seche_hr_pct", "notes",
+                  "composition", "temps_prep_min")
 
 
 def _valeurs(body: RecetteIn) -> tuple:
-    return tuple(getattr(body, k) for k in CHAMPS_RECETTE)
+    def v(k):
+        if k == "composition":
+            return json.dumps([{"nom": x.nom.strip(), "pct": x.pct} for x in body.composition], ensure_ascii=False) if body.composition else None
+        return getattr(body, k)
+    return tuple(v(k) for k in CHAMPS_RECETTE)
 
 
 @router.put("/recettes/{rid}")
@@ -321,9 +338,11 @@ class LotIn(BaseModel):
     pieces: list[PieceIn | float] = Field(min_length=1, max_length=60)   # float : poids seul (ancien format)
     process_id: int | None = None                    # None : étapes au choix (mode libre)
     notes: str | None = None
-    melee_g: float | None = Field(default=None, gt=0, le=200000)   # fabrication commune : poids total de viande
+    melee_g: float | None = Field(default=None, gt=0, le=200000)   # poids brut de viande (toute la mêlée si fabrication commune)
+    commune: bool | None = None                                     # None : commune si melee_g (ancien format)
     melee_pieces: int | None = Field(default=None, ge=1, le=1000)
     participants: str | None = Field(default=None, max_length=300)
+    temps_prep_min: int | None = Field(default=None, ge=1, le=6000)
 
 
 def quantites(recette: dict, total_g: float) -> list[dict]:
@@ -349,9 +368,14 @@ def _lot(c, lid: int) -> dict:
         ph["libelle"] = lib.get(ph["type"], ph["type"])
     total = sum(p["poids_depart_g"] for p in out["pieces"])
     out["poids_total_g"] = total
-    out["commune"] = bool(out["melee_g"])
-    out["quantites"] = quantites(_recette(c, out["recette_id"]), out["melee_g"] or total)
-    out["quantites_pour_g"] = out["melee_g"] or total
+    out["commune"] = bool(out["commune"])
+    rec = _recette(c, out["recette_id"])
+    base = out["melee_g"] or total
+    out["quantites"] = quantites(rec, base)
+    out["quantites_pour_g"] = base
+    out["composition"] = [{**x, "poids_g": round(base * x["pct"] / 100)} for x in rec["composition"]]
+    out["recette_temps_prep_min"] = rec["temps_prep_min"]
+    out["rendement_pct"] = round(total / out["melee_g"] * 100, 1) if out["melee_g"] and not out["commune"] else None
     out["salage"] = etapes.a_salage(out)
     for p in out["pieces"]:
         p["jours_salage"] = etapes.jours_salage(out, p["poids_depart_g"], p["epaisseur_cm"]) if out["salage"] else None
@@ -386,8 +410,9 @@ def _suivantes(c, lot: dict, process: dict | None) -> list[str]:
     if not cur:
         return []
     if process and cur.get("process_ordre") is not None:
-        st = _etape_process(lot, process)
-        return [st["etape_code"], "termine"] if st else ["termine"]
+        # la suivante d'abord ; les autres restent possibles pour sauter une étape (ex. pas d'étuvage)
+        reste = [e["etape_code"] for e in process["etapes"] if e["ordre"] > cur["process_ordre"]]
+        return list(dict.fromkeys(reste)) + ["termine"]
     return [e for e in etapes.suivantes_libres(c, cur["type"]) if e != cur["type"]]
 
 
@@ -482,11 +507,12 @@ def create_lot(body: LotIn) -> dict:
         n = c.execute("SELECT COUNT(*) FROM lot WHERE code LIKE ?", (prefix + "%",)).fetchone()[0]
         code = f"{prefix}{n + 1:02d}"
         process = etapes.get_process(c, body.process_id) if body.process_id else None
-        lid = c.execute("""INSERT INTO lot (code, recette_id, cree_le, statut, notes, process_id, melee_g, melee_pieces, participants)
-                           VALUES (?,?,?,?,?,?,?,?,?)""",
+        commune = bool(body.melee_g) if body.commune is None else body.commune and bool(body.melee_g)
+        lid = c.execute("""INSERT INTO lot (code, recette_id, cree_le, statut, notes, process_id, melee_g, commune, melee_pieces,
+                                            participants, temps_prep_min) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                         (code, rec["id"], body.debut.isoformat(), "en_cours", body.notes, body.process_id,
-                         body.melee_g, body.melee_pieces if body.melee_g else None,
-                         (body.participants or "").strip() or None if body.melee_g else None)).lastrowid
+                         body.melee_g, int(commune), body.melee_pieces if commune else None,
+                         (body.participants or "").strip() or None if commune else None, body.temps_prep_min)).lastrowid
         c.executemany("INSERT INTO piece (lot_id, numero, poids_depart_g, epaisseur_cm) VALUES (?,?,?,?)",
                       [(lid, i + 1, p.poids_g, p.epaisseur_cm) for i, p in enumerate(pieces)])
         pdicts = [{"poids_depart_g": p.poids_g, "epaisseur_cm": p.epaisseur_cm} for p in pieces]
@@ -580,7 +606,8 @@ def passer_etape(lid: int, body: EtapeIn) -> dict:
             c.execute("UPDATE lot SET statut='termine', termine_le=? WHERE id=?", (body.date.isoformat(), lid))
             c.execute("UPDATE piece SET cellule=NULL WHERE lot_id=?", (lid,))
         else:
-            st = _etape_process(lot, lot["process"]) if cur.get("process_ordre") is not None else None
+            st = next((e for e in lot["process"]["etapes"] if e["ordre"] > cur["process_ordre"] and e["etape_code"] == body.type), None) \
+                if lot["process"] and cur.get("process_ordre") is not None else None
             if st:
                 j = etapes.duree_etape(st, lot, lot["pieces"])
             elif body.type == "salage_sous_vide" and lot["salage"]:
@@ -647,8 +674,10 @@ class LotEditIn(BaseModel):
     recette_id: int | None = None                    # autre recette (ou version) du même type de produit
     pieces: list[PieceEditIn] = Field(min_length=1, max_length=60)
     melee_g: float | None = Field(default=None, gt=0, le=200000)
+    commune: bool | None = None
     melee_pieces: int | None = Field(default=None, ge=1, le=1000)
     participants: str | None = Field(default=None, max_length=300)
+    temps_prep_min: int | None = Field(default=None, ge=1, le=6000)
 
 
 @router.put("/lots/{lid}")
@@ -670,9 +699,11 @@ def modifier_lot(lid: int, body: LotEditIn) -> dict:
                 raise HTTPException(422, "Début après la fin de la première étape")
             if premiere["debut"][:10] == ancien_debut:
                 c.execute("UPDATE phase SET debut=? WHERE id=?", (body.debut.isoformat(), premiere["id"]))
-        c.execute("UPDATE lot SET cree_le=?, notes=?, melee_g=?, melee_pieces=?, participants=? WHERE id=?",
-                  (body.debut.isoformat(), body.notes, body.melee_g, body.melee_pieces if body.melee_g else None,
-                   (body.participants or "").strip() or None if body.melee_g else None, lid))
+        commune = bool(body.melee_g) if body.commune is None else body.commune and bool(body.melee_g)
+        c.execute("""UPDATE lot SET cree_le=?, notes=?, melee_g=?, commune=?, melee_pieces=?, participants=?, temps_prep_min=?
+                     WHERE id=?""",
+                  (body.debut.isoformat(), body.notes, body.melee_g, int(commune), body.melee_pieces if commune else None,
+                   (body.participants or "").strip() or None if commune else None, body.temps_prep_min, lid))
         existantes = {p["id"]: p for p in lot["pieces"]}
         if {p.id for p in body.pieces if p.id is not None} - set(existantes):
             raise HTTPException(422, "Pièce hors du lot")
