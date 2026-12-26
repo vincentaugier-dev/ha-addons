@@ -189,7 +189,7 @@ async function viewLot(id) {
   const ph = l.phase_courante;
   const enSalage = ph && ph.type === "salage_sous_vide";
   const enCm = l.salage_mode === "cm" && l.salage;
-  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enCm ? [["Épaisseur", 1]] : []), ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1]];
+  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enCm ? [["Épaisseur", 1]] : []), ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1], ...(enCours ? [["Objectif vers", 1]] : [])];
   async function changerPhoto() {
     try { if (await envoyerPhoto(`lots/${l.id}/photo`)) route(); } catch (e) { toast(e.message, true); }
   }
@@ -232,7 +232,9 @@ async function viewLot(id) {
               h("td", { class: "num" }, p.dernier_poids_g ? [(p.estime ? "≈ " : "") + fmtG(p.dernier_poids_g), h("div", { class: "sub" }, sourceLabel(p))] : "—"),
               h("td", { class: "num" }, h("strong", {}, fmtP(p.perte_pct))),
               h("td", { class: "num" }, fmtP(p.perte_seche_pct)),
-              h("td", { class: "num" }, fmtG(p.cible_g))))))),
+              h("td", { class: "num" }, fmtG(p.cible_g)),
+              enCours ? h("td", { class: "num" }, p.perte_pct != null && p.perte_pct >= l.objectif_perte_pct ? h("span", { class: "pill acc" }, "atteint")
+                : p.fin_estimee ? [fmtD(p.fin_estimee), h("div", { class: "sub" }, `${fmtN(p.vitesse_pct_j, 2)} %/j`)] : "—") : null))))),
         avecCourbe ? h("section", { class: "panel" }, h("h2", {}, "Courbe de perte"), courbeSVG(cb, pl), legende(cb)) : null,
         avecClimat ? climatPanel(cl, pl) : null,
         l.etapes_suivantes.length ? etapeForm(l) : null,
@@ -243,8 +245,8 @@ async function viewLot(id) {
         h("section", { class: "panel" },
           h("div", { class: "sub" }, "Poids total de départ"), h("div", { class: "big" }, fmtG(l.poids_total_g)),
           perteMoy(l) != null ? [h("div", { class: "sub" }, "Perte moyenne"), h("div", { class: "big" }, fmtP(perteMoy(l)))] : null,
-          l.vitesse_pct_j != null ? [h("div", { class: "sub" }, "Vitesse (72 h, cellules)"), h("div", { class: "big" }, `${fmtN(l.vitesse_pct_j, 2)} %/j`)] : null,
-          l.fin_estimee ? [h("div", { class: "sub" }, "Objectif atteint vers (au rythme actuel)"), h("div", { class: "big" }, fmtD(l.fin_estimee))] : null,
+          l.vitesse_pct_j != null ? [h("div", { class: "sub" }, "Vitesse (7 derniers jours)"), h("div", { class: "big" }, `${fmtN(l.vitesse_pct_j, 2)} %/j`)] : null,
+          l.fin_estimee ? [h("div", { class: "sub" }, "Objectif atteint vers (pièce la plus lente, au rythme actuel)"), h("div", { class: "big" }, fmtD(l.fin_estimee))] : null,
           ph && ph.fin_prevue ? [h("div", { class: "sub" }, `Fin ${(PHASES[ph.type] || ph.type).toLowerCase()}`), h("div", { class: "big" }, fmtD(ph.fin_prevue))] : null),
         l.melee_g && !l.commune ? h("section", { class: "panel" },
           h("div", { class: "sub" }, "Viande brute"), h("div", { class: "big" }, fmtG(l.melee_g)),
@@ -498,10 +500,10 @@ function courbeSVG(cb, pl) {
     const d = s.points[s.points.length - 1];
     if (d) g += `<text x="${X(t(d[0])) + 4}" y="${Y(d[1]) + 4}" fill="${coulPiece(s.numero)}" font-size="11" font-weight="600">#${s.numero}</text>`;
   });
-  if (cb.fin_estimee && cb.series.length) {
-    const der = cb.series.map(s => s.points[s.points.length - 1]);
-    const tx = Math.max(...der.map(p => t(p[0]))), py = der.reduce((a, p) => a + p[1], 0) / der.length;
-    g += `<line x1="${X(tx)}" y1="${Y(py)}" x2="${X(t(cb.fin_estimee))}" y2="${Y(cb.objectif)}" stroke="#E07A4F" stroke-opacity=".6" stroke-width="2" stroke-dasharray="4 5"/>`;
+  // projection par pièce : depuis sa dernière mesure (cellule ou pesée), à sa vitesse des 7 derniers jours
+  for (const pr of cb.projections || []) {
+    g += `<line x1="${X(t(pr.depuis[0]))}" y1="${Y(pr.depuis[1])}" x2="${X(t(pr.fin))}" y2="${Y(cb.objectif)}" stroke="${coulPiece(pr.numero)}" stroke-opacity=".55" stroke-width="1.8" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+    g += `<circle cx="${X(t(pr.fin))}" cy="${Y(cb.objectif)}" r="3" fill="none" stroke="${coulPiece(pr.numero)}" stroke-width="1.5"><title>Pièce #${pr.numero} : objectif vers le ${fmtD(pr.fin.slice(0, 10))}</title></circle>`;
   }
   for (const p of cb.pesees) g += `<circle cx="${X(t(p.le))}" cy="${Y(p.perte)}" r="4" fill="${coulPiece(p.numero)}" stroke="#17130F" stroke-width="1.2"><title>Pièce #${p.numero} : ${fmtN(p.perte)} %</title></circle>`;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -514,7 +516,7 @@ function legende(cb) {
   return h("div", { class: "row sub" },
     [...new Set([...cb.series.map(s => s.numero), ...cb.pesees.map(p => p.numero)])].sort((a, b) => a - b).map(n =>
       h("span", { style: `color:${coulPiece(n)}` }, cb.series.some(s => s.numero === n) ? `━ pièce #${n} (cellule)` : `● pièce #${n} (pesées)`)),
-    cb.fin_estimee ? h("span", { style: "color:#E07A4F" }, "┅ projection") : null,
+    (cb.projections || []).length ? h("span", {}, "┈ projection de chaque pièce (vitesse des 7 derniers jours)") : null,
     h("span", { style: "color:#9CCB96" }, "┅ objectif"));
 }
 
@@ -905,7 +907,7 @@ async function viewHistorique() {
   const types = [...new Map(lots.map(l => [l.type_code, l.type_libelle])).entries()];
   const recettes = [...new Set(lots.map(l => l.recette_nom))].sort();
   const tableBox = h("div", { style: "overflow-x:auto" }), compBox = h("div");
-  const COLS = [["code", "Lot"], ["recette_nom", "Recette"], ["debut", "Début"], ["duree_j", "Durée"], ["perte_pct", "Perte"], ["ecart_pct", "Écart objectif"], ["cave", "Cave (sèche)"], ["ind", "Indicateur"], ["note", "Note"], ["nb_problemes", "Problèmes"], ["nb_commentaires", "Commentaires"]];
+  const COLS = [["code", "Lot"], ["recette_nom", "Recette"], ["debut", "Début"], ["duree_j", "Durée"], ["fin_estimee", "Objectif estimé"], ["perte_pct", "Perte"], ["ecart_pct", "Écart objectif"], ["cave", "Cave (sèche)"], ["ind", "Indicateur"], ["note", "Note"], ["nb_problemes", "Problèmes"], ["nb_commentaires", "Commentaires"]];
   const RANG = { bon: 3, moyen: 2, mauvais: 1 };
   for (const l of lots) { l.cave = l.climat ? l.climat.part_consigne : null; l.ind = l.indicateur ? RANG[l.indicateur.niveau] : null; }
   function filtre() {
@@ -924,6 +926,7 @@ async function viewHistorique() {
         h("td", {}, `${l.recette_nom} `, h("span", { class: "sub" }, `v${l.recette_version}`), h("div", { class: "sub" }, `${l.type_libelle}${l.process_nom ? " · process " + l.process_nom : ""} · ${l.nb_pieces} p. · ${fmtG(l.poids_total_g)}`)),
         h("td", { class: "num" }, fmtD(l.debut)),
         h("td", { class: "num" }, l.duree_j != null ? `${l.duree_j} j` : "—", l.durees.seche ? h("div", { class: "sub" }, `sèche ${l.durees.seche} j`) : null),
+        h("td", { class: "num" }, l.statut === "termine" ? "—" : l.fin_estimee ? [fmtD(l.fin_estimee), h("div", { class: "sub" }, `${fmtN(l.vitesse_pct_j, 2)} %/j`)] : "—"),
         h("td", { class: "num" }, h("strong", {}, fmtP(l.perte_pct)), h("div", { class: "sub" }, `obj. ${fmtN(l.objectif_perte_pct)} %`)),
         h("td", { class: "num" + (l.ecart_pct != null && Math.abs(l.ecart_pct) > 3 ? " warn-txt" : "") }, l.ecart_pct == null || l.statut !== "termine" ? "—" : `${l.ecart_pct > 0 ? "+" : ""}${fmtN(l.ecart_pct)} pt`),
         h("td", { class: "num" }, l.climat ? [h("span", {}, `${fmtN(l.climat.temp_moy)} °C · ${fmtN(l.climat.hr_moy, 0)} %`),
@@ -1009,11 +1012,17 @@ async function viewCalendrier(mois) {
       if (p.fin) addEvt(p.fin, { lot: l, txt: `fin ${p.libelle.toLowerCase()} (prévu)` });
     });
     if (l.statut === "termine") addEvt(l.termine_le, { lot: l, txt: "lot terminé" });
+    let obj = null;
+    if (l.statut !== "termine" && l.fin_estimee) {
+      addEvt(l.fin_estimee, { lot: l, txt: "objectif de perte atteint (estimation au rythme actuel)" });
+      if (l.fin_estimee >= d0 && l.fin_estimee <= d1)
+        obj = h("div", { class: "obj", title: `Objectif de perte estimé le ${fmtD(l.fin_estimee)}`, style: `grid-column:${jIdx(l.fin_estimee) + 2}` }, "◆");
+    }
     for (const c of l.commentaires) addEvt(c.date, { lot: l, txt: `${CAT_COM[c.categorie].toLowerCase()} : ${c.texte}`, com: c.categorie });
     return h("div", { class: "gantt-row", style: `grid-template-columns:var(--lab) repeat(${nbJ}, minmax(var(--day),1fr))` },
       h("a", { class: "gantt-lab", href: `#/lots/${l.id}` }, h("strong", {}, l.code), h("span", { class: "sub" }, l.recette_nom)),
       auj >= 0 ? h("div", { class: "today", style: `grid-column:${auj + 2}` }) : null,
-      ...segs);
+      ...segs, obj);
   });
 
   const entete = h("div", { class: "gantt-row gantt-head", style: `grid-template-columns:var(--lab) repeat(${nbJ}, minmax(var(--day),1fr))` },
@@ -1032,7 +1041,7 @@ async function viewCalendrier(mois) {
     cal.lots.length ? h("section", { class: "panel gantt-wrap" },
       h("div", { class: "gantt" }, entete, lignes),
       h("div", { class: "row sub" }, legende.map(c => h("span", { class: "leg" }, h("i", { style: `background:${couleurEtape(c)}` }), PHASES[c] || c)),
-        h("span", { class: "leg" }, h("i", { class: "leg-prevu" }), "prévu"), h("span", { class: "leg" }, h("i", { class: "leg-retard" }), "en retard"))) : h("div", { class: "empty" }, "Aucun lot sur ce mois."),
+        h("span", { class: "leg" }, h("i", { class: "leg-prevu" }), "prévu"), h("span", { class: "leg" }, h("i", { class: "leg-retard" }), "en retard"), h("span", { class: "leg" }, "◆ objectif de perte estimé"))) : h("div", { class: "empty" }, "Aucun lot sur ce mois."),
     echeances.length ? h("section", { class: "panel" }, h("h2", {}, "Échéances et notes du mois"),
       echeances.map(([d, es]) => h("div", { class: "row", style: "align-items:flex-start;gap:16px" },
         h("strong", { style: "width:70px;flex:none" }, fmtD(d)),
@@ -1268,7 +1277,7 @@ function plageCourbes(cb, cl, debut) {
   const t = iso => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).getTime();
   const t0 = t((cb && cb.debut) || debut);
   const tous = [Date.now()];
-  if (cb) { tous.push(...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le))); if (cb.fin_estimee) tous.push(t(cb.fin_estimee)); }
+  if (cb) { tous.push(...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le))); for (const pr of cb.projections || []) tous.push(t(pr.fin)); }
   if (cl) tous.push(...cl.points.map(p => t(p.h)));
   return { t0, t1: Math.max(...tous) + 86400000, t };
 }
@@ -1379,7 +1388,7 @@ function reglagesCave(reg, cap) {
       champ("Sèche trop rapide au-delà de (%/j)", "alerte_vitesse_max", "1,5"),
       champ("Perte qui stagne en dessous de (%/j)", "alerte_vitesse_min", "0,1"),
       champ("Cellule muette depuis (h)", "alerte_cellule_muette_h", "3")),
-    h("div", { class: "sub" }, "Laisse un seuil vide pour couper l'alerte correspondante. Les vitesses se mesurent sur 72 h avec les cellules de pesée."),
+    h("div", { class: "sub" }, "Laisse un seuil vide pour couper l'alerte correspondante. Les vitesses se calculent sur les 7 derniers jours de sèche (cellules et pesées du tour de cave)."),
     h("h3", {}, "Notifications"),
     h("div", { class: "fields" },
       champ("Service de notification", "notification_service", "notify.mobile_app_mon_telephone", { list: "dl-notify" }),

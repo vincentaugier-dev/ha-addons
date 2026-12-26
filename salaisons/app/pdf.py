@@ -128,9 +128,9 @@ def fiche_lot(lot: dict) -> bytes:
     if any(p.get("estime") for p in lot["pieces"]):
         notes.append("~ : poids estimé d'après les pièces témoins sur cellule")
     if lot.get("vitesse_pct_j"):
-        notes.append(f"vitesse de perte (72 h) : {lot['vitesse_pct_j']:g} %/j".replace(".", ","))
+        notes.append(f"vitesse de perte (7 derniers jours) : {lot['vitesse_pct_j']:g} %/j".replace(".", ","))
     if lot.get("fin_estimee"):
-        notes.append(f"objectif atteint vers le {_d(lot['fin_estimee'])} au rythme actuel")
+        notes.append(f"objectif atteint vers le {_d(lot['fin_estimee'])} au rythme actuel (pièce la plus lente)")
     if notes:
         doc.set_font("Helvetica", size=9)
         doc.set_text_color(*GRIS)

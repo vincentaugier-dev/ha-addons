@@ -185,6 +185,7 @@ def resume(lot: dict, c=None, reg: dict | None = None) -> dict:
         "nb_problemes": sum(1 for co in lot["commentaires"] if co["categorie"] == "probleme"),
         "dernier_commentaire": lot["commentaires"][-1]["texte"][:140] if lot["commentaires"] else None,
         "climat": climat, "nb_alertes_seche": nb_alertes,
+        "fin_estimee": lot["fin_estimee"], "vitesse_pct_j": lot["vitesse_pct_j"],
         "indicateur": indicateur(lot, perte, notes, climat, nb_alertes),
     }
 

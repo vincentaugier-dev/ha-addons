@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1
+
+- Projection de la perte refaite : vitesse calculée sur les 7 derniers jours de sèche pour chaque pièce, avec un point par jour (dernière mesure du jour, cellule ou pesée du tour de cave), au lieu des 72 dernières heures de la cellule seule ; projection tracée depuis la dernière mesure de chaque pièce, dans sa couleur. L'objectif du lot est atteint quand la pièce la plus lente l'atteint.
+- Fiche du lot : colonne « Objectif vers » (date et vitesse de chaque pièce).
+- Calendrier : la sèche sans process va jusqu'à l'objectif estimé ; losange et échéance « objectif de perte atteint ».
+- Historique : colonne « Objectif estimé » pour les lots en cours.
+
 ## 0.8.0
 
 - Recettes : composition de la viande (ex. maigre de porc 85 %, gras de bardière 15 %, total contrôlé) et temps de préparation (« 2h30 », « 45 »).

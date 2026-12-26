@@ -69,7 +69,7 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 
 - **Capteurs de la cave** : choisissez les entités `sensor.` de température et d'hygrométrie de la cave (la liste propose les capteurs de Home Assistant). Leurs relevés sont copiés à chaque collecte, par tranches de 10 minutes (10 jours d'historique rattrapés au premier passage, selon la durée de conservation du recorder).
 - **Consignes** : température et hygrométrie visées. Les consignes de sèche d'une recette remplacent celles-ci pour ses lots.
-- **Seuils** : écart toléré autour de chaque consigne, durée hors consigne avant alerte, vitesse de sèche maximale et minimale (en points de perte par jour, mesurée sur 72 h par les cellules), délai sans mesure d'une cellule. Un seuil vide coupe l'alerte correspondante.
+- **Seuils** : écart toléré autour de chaque consigne, durée hors consigne avant alerte, vitesse de sèche maximale et minimale (en points de perte par jour, calculée sur les 7 derniers jours de sèche avec les cellules et les pesées), délai sans mesure d'une cellule. Un seuil vide coupe l'alerte correspondante.
 
 | Alerte | Niveau | Quand |
 |---|---|---|
@@ -111,7 +111,7 @@ Matériel, câblage, firmware ESPHome et étalonnage : voir `esphome/README.md` 
 2. Sur la fiche du lot, colonne **Cellule**, choisissez le numéro de la cellule : la pièce devient **témoin**. Une cellule ne porte qu'une pièce à la fois ; une cellule occupée est indiquée dans la liste.
 3. L'app lit le poids toutes les `intervalle_collecte` secondes (option, 120 s par défaut) et récupère aussi l'**historique** de Home Assistant : une coupure de l'app ne fait pas perdre de mesures (dans la limite de conservation du recorder, 10 jours par défaut).
 4. Les **autres pièces du lot** reçoivent un poids **estimé** (≈) : même perte que la moyenne des témoins, tant qu'elles n'ont pas de pesée manuelle plus récente.
-5. La fiche du lot affiche la **courbe de perte**, la **vitesse** sur 72 h et la **date estimée** d'atteinte de l'objectif au rythme actuel (la perte ralentit en fin de sèche : la date réelle est en général plus tardive).
+5. La fiche du lot affiche la **courbe de perte**, la **vitesse** sur les 7 derniers jours, et pour chaque pièce sa **projection** et la **date estimée** d'atteinte de l'objectif au rythme actuel (reprise dans le calendrier et l'historique) (la perte ralentit en fin de sèche : la date réelle est en général plus tardive).
 6. À la fin du lot, les cellules sont libérées automatiquement.
 
 *Tour de cave* montre l'état des 4 cellules (valeur en direct, pièce affectée) et permet une collecte immédiate.
@@ -130,7 +130,8 @@ Matériel, câblage, firmware ESPHome et étalonnage : voir `esphome/README.md` 
 | Perte totale | 1 − dernier poids / poids avant salage |
 | Perte en sèche | 1 − dernier poids / poids pré-sèche |
 | Poids estimé (pièce sans cellule) | poids avant salage × (1 − perte moyenne des témoins) |
-| Vitesse de perte | (poids il y a 72 h − dernier poids) / poids avant salage, par jour |
+| Vitesse de perte | pente (moindres carrés) de la perte sur les 7 derniers jours de sèche, un point par jour : la dernière mesure du jour, cellule ou pesée du tour de cave |
+| Objectif atteint vers | pour chaque pièce : dernière mesure + (objectif − perte) / vitesse ; pour le lot : la pièce la plus lente |
 
 ### Contrôle « poids en hausse »
 
@@ -233,7 +234,7 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 
 - **Cellar sensors**: pick the temperature and humidity `sensor.` entities of the cellar (the list offers Home Assistant's sensors). Their readings are copied at every collection, in 10-minute buckets (10 days of history caught up on the first run, within the recorder's retention).
 - **Set-points**: target temperature and humidity. A recipe's drying set-points override them for its batches.
-- **Thresholds**: allowed deviation around each set-point, time out of range before alerting, maximum and minimum drying rate (loss points per day, measured over 72 h by the load cells), time without readings from a cell. An empty threshold turns that alert off.
+- **Thresholds**: allowed deviation around each set-point, time out of range before alerting, maximum and minimum drying rate (loss points per day, computed over the last 7 days of drying from load cells and weighings), time without readings from a cell. An empty threshold turns that alert off.
 
 | Alert | Level | When |
 |---|---|---|
@@ -276,7 +277,7 @@ Hardware, wiring, ESPHome firmware and calibration: see `esphome/README.md` in t
 2. On the batch page, **Cellule** column, pick the cell number: the piece becomes a **reference piece**. A cell holds one piece at a time; occupied cells are shown in the list.
 3. The app reads the weight every `intervalle_collecte` seconds (option, 120 s by default) and also fetches Home Assistant **history**, so an app outage loses no readings (within the recorder retention, 10 days by default).
 4. The **other pieces of the batch** get an **estimated** weight (≈): the average loss of the reference pieces, until they have a more recent manual weighing.
-5. The batch page shows the **loss curve**, the 72-hour **loss rate** and the **estimated date** for reaching the target at the current rate (loss slows down near the end of drying: the real date is usually later).
+5. The batch page shows the **loss curve**, the **loss rate** over the last 7 days and, for each piece, its **projection** and the **estimated date** for reaching the target at the current rate (also shown in the calendar and history) (loss slows down near the end of drying: the real date is usually later).
 6. When the batch is finished, its cells are released automatically.
 
 *Tour de cave* shows the state of the 4 cells (live value, assigned piece) and can trigger an immediate collection.
@@ -295,7 +296,8 @@ Hardware, wiring, ESPHome firmware and calibration: see `esphome/README.md` in t
 | Total loss | 1 − latest weight / weight before salting |
 | Loss during drying | 1 − latest weight / pre-drying weight |
 | Estimated weight (piece without a cell) | weight before salting × (1 − average loss of the reference pieces) |
-| Loss rate | (weight 72 h ago − latest weight) / weight before salting, per day |
+| Loss rate | least-squares slope of the loss over the last 7 days of drying, one point per day: the day's latest reading, load cell or manual weighing |
+| Target reached around | per piece: latest reading + (target − loss) / rate; for the batch: the slowest piece |
 
 ### "Weight increase" check
 

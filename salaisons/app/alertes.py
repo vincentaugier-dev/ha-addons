@@ -143,11 +143,11 @@ def conditions(c) -> list[dict]:
         v = lot.get("vitesse_pct_j")
         if v is not None and vmax and v > vmax:
             out.append({"cle": f"rapide:{lid}", "type": "rapide", "niveau": "alerte", "lot_id": lid,
-                        "message": f"{nom} : sèche trop rapide, {v:.2f} %/j sur 72 h (seuil {vmax:g} %/j), risque de croûtage".replace(".", ",")})
+                        "message": f"{nom} : sèche trop rapide, {v:.2f} %/j sur 7 jours (seuil {vmax:g} %/j), risque de croûtage".replace(".", ",")})
         jours_seche = (date.today() - date.fromisoformat(cur["debut"][:10])).days
         if v is not None and vmin and v < vmin and jours_seche >= 3 and (perte is None or perte < lot["objectif_perte_pct"]):
             out.append({"cle": f"stagnation:{lid}", "type": "stagnation", "niveau": "attention", "lot_id": lid,
-                        "message": f"{nom} : la perte stagne, {v:.2f} %/j sur 72 h (seuil {vmin:g} %/j)".replace(".", ",")})
+                        "message": f"{nom} : la perte stagne, {v:.2f} %/j sur 7 jours (seuil {vmin:g} %/j)".replace(".", ",")})
         ct, ch = consignes(reg, lot)
         if recents and len(recents) >= max(1, duree // 10 - 1):
             ts = [x["temperature"] for x in recents if x["temperature"] is not None]

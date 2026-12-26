@@ -257,6 +257,8 @@ def plan(c, lot: dict, process: dict | None) -> list[dict]:
                 st = next((e for e in process["etapes"] if e["ordre"] == ph.get("process_ordre")), None)
                 if st and st["duree_mode"] == "objectif" and lot.get("fin_estimee"):
                     fin = lot["fin_estimee"]
+            elif not fin and ph["type"] == "seche" and lot.get("fin_estimee"):
+                fin = lot["fin_estimee"]          # sans process : la sèche dure jusqu'à l'objectif estimé
         out.append({"code": ph["type"], "libelle": lib.get(ph["type"], ph["type"]), "debut": ph["debut"][:10],
                     "fin": fin[:10] if fin else None, "prevu": prevu, "statut": "en_cours" if not ph["fin"] else "fait",
                     "phase_id": ph["id"]})

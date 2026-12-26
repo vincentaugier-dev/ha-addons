@@ -381,7 +381,7 @@ def _lot(c, lid: int) -> dict:
         p["jours_salage"] = etapes.jours_salage(out, p["poids_depart_g"], p["epaisseur_cm"]) if out["salage"] else None
     for p in out["pieces"]:
         _piece_stats(c, p, out["objectif_perte_pct"])
-    _estimations(out)
+    _estimations(c, out)
     out["image"] = image(out["type_code"], out["photo_type"], out["photo"])
     out["phase_courante"] = next((p for p in reversed(out["phases"]) if not p["fin"]), None)
     process = etapes.get_process(c, out["process_id"]) if out["process_id"] else None
@@ -416,45 +416,89 @@ def _suivantes(c, lot: dict, process: dict | None) -> list[str]:
     return [e for e in etapes.suivantes_libres(c, cur["type"]) if e != cur["type"]]
 
 
-def _vitesse(c, p: dict) -> None:
-    """Vitesse de perte (points de % par jour) sur les dernières 72 h de mesures de la cellule."""
-    ms = c.execute("""SELECT horodatage, poids_g FROM mesure WHERE piece_id=?
-                      AND horodatage >= (SELECT datetime(MAX(horodatage), '-3 days') FROM mesure WHERE piece_id=?)
-                      ORDER BY horodatage""", (p["id"], p["id"])).fetchall()
-    if len(ms) < 2:
-        return
-    t0, t1 = datetime.fromisoformat(ms[0]["horodatage"]), datetime.fromisoformat(ms[-1]["horodatage"])
-    jours = (t1 - t0).total_seconds() / 86400
-    if jours >= 0.5:
-        p["vitesse_pct_j"] = round((ms[0]["poids_g"] - ms[-1]["poids_g"]) / p["poids_depart_g"] * 100 / jours, 2)
+FENETRE_J = 7   # jours de mesures pris pour la vitesse de perte
 
 
-def _estimations(lot: dict) -> None:
-    """Pièces sans cellule : même perte que la moyenne des pièces témoins du lot (sur cellule),
-    tant qu'elles n'ont pas de pesée manuelle plus récente que la dernière mesure des témoins."""
+def _points_jour(c, p: dict, depuis: str) -> list[tuple[datetime, float]]:
+    """Une valeur de perte (%) par jour depuis le début de la sèche : la dernière mesure du jour,
+    cellule ou pesée manuelle (tour de cave, pré-sèche, étape). Un point par jour évite que les
+    mesures horaires de la cellule écrasent les pesées manuelles dans le calcul de la vitesse."""
+    jour: dict[str, tuple[str, float]] = {}
+    ms = c.execute("""SELECT horodatage, poids_g FROM mesure WHERE piece_id=? AND horodatage >= ? ORDER BY horodatage""",
+                   (p["id"], depuis)).fetchall()
+    pts = [(m["horodatage"], m["poids_g"]) for m in ms] + [(x["horodatage"], x["poids_g"]) for x in p["pesees"] if x["horodatage"] >= depuis]
+    for ts, g in sorted(pts):
+        jour[ts[:10]] = (ts, g)
+    return [(datetime.fromisoformat(ts), (1 - g / p["poids_depart_g"]) * 100) for ts, g in jour.values()]
+
+
+def _pente(pts: list[tuple[datetime, float]]) -> float | None:
+    """Vitesse de perte (points de % par jour) : droite des moindres carrés sur les derniers jours."""
+    if len(pts) < 2:
+        return None
+    fin = pts[-1][0]
+    fen = [x for x in pts if (fin - x[0]).total_seconds() <= FENETRE_J * 86400]
+    if len(fen) < 2 or (fen[-1][0] - fen[0][0]).total_seconds() < 1.5 * 86400:
+        fen = pts[-3:] if len(pts) >= 3 else pts
+    if (fen[-1][0] - fen[0][0]).total_seconds() < 1.5 * 86400:
+        return None
+    xs = [(t - fen[0][0]).total_seconds() / 86400 for t, _ in fen]
+    ys = [v for _, v in fen]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    den = sum((x - mx) ** 2 for x in xs)
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den if den else None
+
+
+def _estimations(c, lot: dict) -> None:
+    """1. Pièces sans cellule ni pesée récente : même perte que la moyenne des pièces témoins (sur cellule).
+    2. Projection par pièce : vitesse sur les 7 derniers jours de sèche (un point par jour, cellule ou pesée),
+       prolongée en ligne droite depuis la dernière mesure jusqu'à l'objectif. L'objectif du lot est atteint
+       quand la pièce la plus lente l'atteint."""
     tem = [p for p in lot["pieces"] if p["nb_mesures"] and p["perte_pct"] is not None]
     lot["temoins"] = len(tem)
     lot["vitesse_pct_j"] = lot["fin_estimee"] = None
-    if not tem:
-        return
-    perte = sum(p["perte_pct"] for p in tem) / len(tem)
-    ref = max(p["derniere_pesee"] for p in tem)
+    if tem:
+        perte = sum(p["perte_pct"] for p in tem) / len(tem)
+        ref = max(p["derniere_pesee"] for p in tem)
+        for p in lot["pieces"]:
+            if p["nb_mesures"] or (p["derniere_pesee"] and p["derniere_pesee"] >= ref):
+                continue
+            p["estime"] = True
+            p["dernier_poids_g"] = round(p["poids_depart_g"] * (1 - perte / 100), 1)
+            p["derniere_pesee"] = ref
+            p["source_dernier"] = "estimation"
+            p["perte_pct"] = round(perte, 1)
+            pre = p["poids_pre_seche_g"]
+            p["perte_seche_pct"] = round((1 - p["dernier_poids_g"] / pre) * 100, 1) if pre else None
+    seche = [ph for ph in lot["phases"] if ph["type"] == "seche"]
+    obj = lot["objectif_perte_pct"]
+    vits, fins, tous_atteints = [], [], True
     for p in lot["pieces"]:
-        if p["nb_mesures"] or (p["derniere_pesee"] and p["derniere_pesee"] >= ref):
+        p["projection"] = None
+        if not seche or p["estime"] or lot["statut"] == "termine":
             continue
-        p["estime"] = True
-        p["dernier_poids_g"] = round(p["poids_depart_g"] * (1 - perte / 100), 1)
-        p["derniere_pesee"] = ref
-        p["source_dernier"] = "estimation"
-        p["perte_pct"] = round(perte, 1)
-        pre = p["poids_pre_seche_g"]
-        p["perte_seche_pct"] = round((1 - p["dernier_poids_g"] / pre) * 100, 1) if pre else None
-    v = [p["vitesse_pct_j"] for p in tem if p["vitesse_pct_j"]]
-    if v:
-        lot["vitesse_pct_j"] = round(sum(v) / len(v), 2)
-        reste = lot["objectif_perte_pct"] - perte
-        if lot["vitesse_pct_j"] > 0 and reste > 0:
-            lot["fin_estimee"] = (datetime.fromisoformat(ref) + timedelta(days=reste / lot["vitesse_pct_j"])).date().isoformat()
+        pts = _points_jour(c, p, seche[0]["debut"][:10])
+        v = _pente(pts)
+        p["vitesse_pct_j"] = round(v, 2) if v is not None else None
+        if not pts:
+            continue
+        t, perte = pts[-1]
+        if perte >= obj:
+            p["fin_estimee"] = None
+            continue
+        tous_atteints = False
+        if v is None:
+            continue
+        vits.append(v)
+        if v > 0:
+            fin = t + timedelta(days=(obj - perte) / v)
+            p["fin_estimee"] = fin.date().isoformat()
+            p["projection"] = {"depuis": [t.isoformat(timespec="seconds"), round(perte, 2)], "fin": fin.isoformat(timespec="seconds")}
+            fins.append(p["fin_estimee"])
+    if vits:
+        lot["vitesse_pct_j"] = round(sum(vits) / len(vits), 2)
+    if fins and not tous_atteints:
+        lot["fin_estimee"] = max(fins)
 
 
 def _piece_stats(c, p: dict, objectif: float) -> None:
@@ -472,9 +516,7 @@ def _piece_stats(c, p: dict, objectif: float) -> None:
     p["dernier_poids_g"] = last["poids_g"] if last else None
     p["derniere_pesee"] = last["horodatage"] if last else None
     p["estime"] = False
-    p["vitesse_pct_j"] = None
-    if p["nb_mesures"]:
-        _vitesse(c, p)
+    p["vitesse_pct_j"] = p["fin_estimee"] = None
     p["poids_pre_seche_g"] = pre
     p["cible_g"] = round(p["poids_depart_g"] * (1 - objectif / 100), 1)
     p["perte_pct"] = round((1 - last["poids_g"] / p["poids_depart_g"]) * 100, 1) if last else None
@@ -877,4 +919,5 @@ def courbe(lid: int) -> dict:
         pesees = [{"numero": p["numero"], "le": x["horodatage"], "perte": round((1 - x["poids_g"] / p["poids_depart_g"]) * 100, 2)}
                   for p in lot["pieces"] for x in p["pesees"]]
     return {"debut": lot["cree_le"][:10], "objectif": lot["objectif_perte_pct"], "series": series, "pesees": pesees,
-            "fin_estimee": lot["fin_estimee"]}
+            "fin_estimee": lot["fin_estimee"],
+            "projections": [{"numero": p["numero"], **p["projection"]} for p in lot["pieces"] if p.get("projection")]}
