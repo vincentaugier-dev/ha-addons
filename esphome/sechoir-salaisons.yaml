@@ -1,4 +1,4 @@
-# Séchoir à salaisons — 4 cellules de charge (HX711) + écran LCD 1602 I²C
+# Séchoir à salaisons — 4 cellules de charge (HX711) + écran LCD 1602 I²C (optionnel, désactivé)
 # Projet : https://github.com/vincentaugier-dev/ha-addons — AGPL-3.0-or-later
 #
 # Câblage (HX711 alimentés en 3,3 V) :
@@ -30,12 +30,16 @@ esphome:
   friendly_name: ${friendly_name}
   project:
     name: vincentaugier.sechoir-salaisons
-    version: "1.1.1"
+    version: "1.1.2"
 
 esp32:
   board: esp32dev
 
 logger:
+
+# Diagnostic : raison du dernier redémarrage, mémoire libre (entités « diagnostic »)
+debug:
+  update_interval: 60s
 
 api:
   encryption:
@@ -53,9 +57,11 @@ wifi:
 
 captive_portal:
 
-i2c:
-  sda: GPIO21
-  scl: GPIO22
+# Écran LCD : désactivé tant qu'il n'est pas branché. Pour l'activer, décommenter
+# ce bloc « i2c » et le bloc « display » en fin de fichier.
+# i2c:
+#   sda: GPIO21
+#   scl: GPIO22
 
 globals:
   # Noms *_crochet_N : changer de nom repart d'une tare et d'un étalonnage vierges,
@@ -317,8 +323,19 @@ sensor:
   - platform: uptime
     name: Temps de fonctionnement
     entity_category: diagnostic
+  - platform: debug
+    free:
+      name: Mémoire libre
+      entity_category: diagnostic
+    loop_time:
+      name: Durée de boucle
+      entity_category: diagnostic
 
 text_sensor:
+  - platform: debug
+    reset_reason:
+      name: Raison du redémarrage
+      entity_category: diagnostic
   - platform: homeassistant
     id: nom_1
     entity_id: sensor.salaisons_cellule_1
@@ -418,33 +435,33 @@ button:
           id(echelle_crochet_4) = id(etalon).state / d;
           ESP_LOGI("sechoir", "Cellule 4 étalonnée : %.6f g/unité", id(echelle_crochet_4));
 
-display:
-  - platform: lcd_pcf8574
-    dimensions: 16x2
-    address: ${lcd_adresse}
-    update_interval: 1s
-    lambda: |-
-      // Une page toutes les 4 s : cellules 1 à 4, puis la cave.
-      const int page = (millis() / 4000) % 5;
-      if (page == 4) {
-        it.print(0, 0, "Cave");
-        if (!isnan(id(cave_t).state) && !isnan(id(cave_hr).state))
-          it.printf(0, 1, "%4.1fC   %3.0f%%HR", id(cave_t).state, id(cave_hr).state);
-        else
-          it.print(0, 1, "--");
-        return;
-      }
-      sensor::Sensor *brut[4] = {id(brut_1), id(brut_2), id(brut_3), id(brut_4)};
-      sensor::Sensor *perte[4] = {id(perte_1), id(perte_2), id(perte_3), id(perte_4)};
-      text_sensor::TextSensor *nom[4] = {id(nom_1), id(nom_2), id(nom_3), id(nom_4)};
-      float tare[4] = {id(tare_crochet_1), id(tare_crochet_2), id(tare_crochet_3), id(tare_crochet_4)};
-      float ech[4] = {id(echelle_crochet_1), id(echelle_crochet_2), id(echelle_crochet_3), id(echelle_crochet_4)};
-      // Ligne 1 : pièce affectée par l'app (ou « Cellule N »)
-      std::string n = nom[page]->has_state() ? nom[page]->state : "";
-      if (n.empty() || n == "unknown" || n == "unavailable") it.printf(0, 0, "Cellule %d libre", page + 1);
-      else it.printf(0, 0, "%d %-14.14s", page + 1, n.c_str());
-      // Ligne 2 : poids en direct, perte calculée par l'app
-      if (ech[page] == 0 || isnan(brut[page]->state)) { it.print(0, 1, "non etalonnee"); return; }
-      float g = (brut[page]->state - tare[page]) * ech[page];
-      if (!isnan(perte[page]->state)) it.printf(0, 1, "%6.0fg  -%4.1f%%", g, perte[page]->state);
-      else it.printf(0, 1, "%6.0fg", g);
+# display:
+#   - platform: lcd_pcf8574
+#     dimensions: 16x2
+#     address: ${lcd_adresse}
+#     update_interval: 1s
+#     lambda: |-
+#       // Une page toutes les 4 s : cellules 1 à 4, puis la cave.
+#       const int page = (millis() / 4000) % 5;
+#       if (page == 4) {
+#         it.print(0, 0, "Cave");
+#         if (!isnan(id(cave_t).state) && !isnan(id(cave_hr).state))
+#           it.printf(0, 1, "%4.1fC   %3.0f%%HR", id(cave_t).state, id(cave_hr).state);
+#         else
+#           it.print(0, 1, "--");
+#         return;
+#       }
+#       sensor::Sensor *brut[4] = {id(brut_1), id(brut_2), id(brut_3), id(brut_4)};
+#       sensor::Sensor *perte[4] = {id(perte_1), id(perte_2), id(perte_3), id(perte_4)};
+#       text_sensor::TextSensor *nom[4] = {id(nom_1), id(nom_2), id(nom_3), id(nom_4)};
+#       float tare[4] = {id(tare_crochet_1), id(tare_crochet_2), id(tare_crochet_3), id(tare_crochet_4)};
+#       float ech[4] = {id(echelle_crochet_1), id(echelle_crochet_2), id(echelle_crochet_3), id(echelle_crochet_4)};
+#       // Ligne 1 : pièce affectée par l'app (ou « Cellule N »)
+#       std::string n = nom[page]->has_state() ? nom[page]->state : "";
+#       if (n.empty() || n == "unknown" || n == "unavailable") it.printf(0, 0, "Cellule %d libre", page + 1);
+#       else it.printf(0, 0, "%d %-14.14s", page + 1, n.c_str());
+#       // Ligne 2 : poids en direct, perte calculée par l'app
+#       if (ech[page] == 0 || isnan(brut[page]->state)) { it.print(0, 1, "non etalonnee"); return; }
+#       float g = (brut[page]->state - tare[page]) * ech[page];
+#       if (!isnan(perte[page]->state)) it.printf(0, 1, "%6.0fg  -%4.1f%%", g, perte[page]->state);
+#       else it.printf(0, 1, "%6.0fg", g);
