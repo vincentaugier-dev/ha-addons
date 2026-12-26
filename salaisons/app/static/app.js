@@ -500,6 +500,11 @@ function courbeSVG(cb, pl) {
     const d = s.points[s.points.length - 1];
     if (d) g += `<text x="${X(t(d[0])) + 4}" y="${Y(d[1]) + 4}" fill="${coulPiece(s.numero)}" font-size="11" font-weight="600">#${s.numero}</text>`;
   });
+  // courbe type : allure habituelle d'une sèche jusqu'à l'objectif, pour comparer
+  if (cb.reference) {
+    const pts = cb.reference.points.map(p => `${X(t(p[0])).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+    g = `<polyline points="${pts}" fill="none" stroke="#CFC6B8" stroke-opacity=".28" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><title>Courbe type : objectif en ${Math.round(cb.reference.duree_j / 7)} semaines de sèche</title></polyline>` + g;
+  }
   // projection par pièce : depuis sa dernière mesure (cellule ou pesée), à sa vitesse des 7 derniers jours
   for (const pr of cb.projections || []) {
     g += `<line x1="${X(t(pr.depuis[0]))}" y1="${Y(pr.depuis[1])}" x2="${X(t(pr.fin))}" y2="${Y(cb.objectif)}" stroke="${coulPiece(pr.numero)}" stroke-opacity=".55" stroke-width="1.8" stroke-dasharray="2 5" stroke-linecap="round"/>`;
@@ -517,6 +522,7 @@ function legende(cb) {
     [...new Set([...cb.series.map(s => s.numero), ...cb.pesees.map(p => p.numero)])].sort((a, b) => a - b).map(n =>
       h("span", { style: `color:${coulPiece(n)}` }, cb.series.some(s => s.numero === n) ? `━ pièce #${n} (cellule)` : `● pièce #${n} (pesées)`)),
     (cb.projections || []).length ? h("span", {}, "┈ projection de chaque pièce (vitesse des 7 derniers jours)") : null,
+    cb.reference ? h("span", { style: "color:#CFC6B8" }, `▬ courbe type (objectif en ${fmtN(cb.reference.duree_j / 7, 1)} sem. de sèche)`) : null,
     h("span", { style: "color:#9CCB96" }, "┅ objectif"));
 }
 
@@ -768,6 +774,7 @@ async function viewRecetteForm(id) {
       ingredients: lignes.map(l => ({ ingredient_id: +l.ingredient_id, g_par_kg: num(l.g_par_kg) })),
       composition: st.compo.filter(x => x.nom.trim() || num(x.pct)).map(x => ({ nom: x.nom.trim(), pct: num(x.pct) })),
       temps_prep_min: lireDuree(f.prep.value),
+      seche_type_j: num(f.sechej.value) ? Math.round(num(f.sechej.value) * 7) : null,
       nouvelle_version: e.submitter && e.submitter.name === "version",
     };
     if (Number.isNaN(body.temps_prep_min)) return toast("Temps de préparation : écris par exemple 2h30 ou 45 (minutes)", true);
@@ -804,7 +811,10 @@ async function viewRecetteForm(id) {
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.salage, onchange: e => { st.salage = e.target.checked; salageField.style.display = st.salage ? "" : "none"; } }), "Salage sous vide avant la sèche"),
       h("div", { class: "fields" }, salageField,
         h("label", {}, "Sèche — température (°C)", h("input", { name: "temp", inputmode: "decimal", value: rec?.seche_temp_c ?? "", placeholder: "ex. 13" })),
-        h("label", {}, "Sèche — hygrométrie (%)", h("input", { name: "hr", inputmode: "decimal", value: rec?.seche_hr_pct ?? "", placeholder: "ex. 75" }))),
+        h("label", {}, "Sèche — hygrométrie (%)", h("input", { name: "hr", inputmode: "decimal", value: rec?.seche_hr_pct ?? "", placeholder: "ex. 75" })),
+        h("label", {}, "Durée de sèche typique (semaines)", h("input", { name: "sechej", inputmode: "decimal", value: rec?.seche_type_j ? String(Math.round(rec.seche_type_j / 7 * 10) / 10).replace(".", ",") : "",
+          placeholder: rec ? `par défaut ${fmtN(rec.seche_type_defaut_j / 7, 1)}` : "ex. 5" }))),
+      h("div", { class: "sub" }, "Sert à tracer la courbe type sur la courbe de perte des lots : perte rapide au début, puis ralentissement jusqu'à l'objectif au bout de cette durée."),
       h("div", {}, h("h2", {}, "Ingrédients"), box,
         h("div", { class: "row", style: "margin-top:10px" },
           h("button", { type: "button", class: "btn sm", onclick: () => { st.lignes.push({ ingredient_id: "", g_par_kg: "" }); draw(); } }, "+ Ajouter un ingrédient"),
@@ -1277,7 +1287,8 @@ function plageCourbes(cb, cl, debut) {
   const t = iso => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).getTime();
   const t0 = t((cb && cb.debut) || debut);
   const tous = [Date.now()];
-  if (cb) { tous.push(...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le))); for (const pr of cb.projections || []) tous.push(t(pr.fin)); }
+  if (cb) { tous.push(...cb.series.flatMap(s => s.points.map(p => t(p[0]))), ...cb.pesees.map(p => t(p.le))); for (const pr of cb.projections || []) tous.push(t(pr.fin));
+    if (cb.reference) tous.push(t(cb.reference.points[cb.reference.points.length - 1][0])); }
   if (cl) tous.push(...cl.points.map(p => t(p.h)));
   return { t0, t1: Math.max(...tous) + 86400000, t };
 }

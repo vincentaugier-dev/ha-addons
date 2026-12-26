@@ -213,7 +213,24 @@ class RecetteIn(BaseModel):
     ingredients: list[LigneIn] = []
     composition: list[CompoIn] = Field(default=[], max_length=10)   # viandes et gras, en % de la viande
     temps_prep_min: int | None = Field(default=None, ge=1, le=6000)
+    seche_type_j: int | None = Field(default=None, ge=5, le=400)     # durée de sèche typique (courbe type)
     nouvelle_version: bool = False     # recette déjà utilisée : True crée la version suivante, False corrige celle-ci
+
+
+# Durée de sèche habituelle pour atteindre l'objectif, par produit (jours) : base de la courbe type
+SECHE_TYPE_J = {"saucisson": 35, "magret": 21, "lonzo": 70, "coppa": 100}
+
+
+def courbe_type(debut: datetime, l0: float, objectif: float, duree_j: float) -> list[list]:
+    """Courbe type d'une sèche : perte rapide au début puis ralentissement (forme exponentielle),
+    de la perte au début de la sèche (l0) jusqu'à l'objectif atteint au bout de duree_j jours.
+    Vers la fin, la pente tombe à environ un septième de celle du début."""
+    k = 2.0
+    pts = []
+    for j in range(0, int(duree_j) + 1):
+        f = (1 - math.exp(-k * j / duree_j)) / (1 - math.exp(-k))
+        pts.append([(debut + timedelta(days=j)).date().isoformat(), round(l0 + (objectif - l0) * f, 2)])
+    return pts
 
 
 def _recette(c, rid: int) -> dict:
@@ -225,6 +242,7 @@ def _recette(c, rid: int) -> dict:
         raise HTTPException(404, "Recette introuvable")
     out = dict(r)
     out["composition"] = json.loads(out["composition"]) if out.get("composition") else []
+    out["seche_type_defaut_j"] = SECHE_TYPE_J.get(out["type_code"], 42)
     out["ingredients"] = rows(c.execute("""
         SELECT ri.ingredient_id, i.nom, i.categorie, ri.g_par_kg, i.dose_max_g_par_kg
         FROM recette_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id
@@ -281,7 +299,7 @@ def create_recette(body: RecetteIn) -> dict:
 
 CHAMPS_RECETTE = ("produit_type_id", "objectif_perte_pct", "salage_mode", "jours_salage_par_kg", "jours_salage_par_cm",
                   "salage_ajout_jours", "salage_min_jours", "process_id", "seche_temp_c", "seche_hr_pct", "notes",
-                  "composition", "temps_prep_min")
+                  "composition", "temps_prep_min", "seche_type_j")
 
 
 def _valeurs(body: RecetteIn) -> tuple:
@@ -918,6 +936,18 @@ def courbe(lid: int) -> dict:
             series.append({"numero": p["numero"], "points": [[r["h"], round((1 - r["g"] / p["poids_depart_g"]) * 100, 2)] for r in pts]})
         pesees = [{"numero": p["numero"], "le": x["horodatage"], "perte": round((1 - x["poids_g"] / p["poids_depart_g"]) * 100, 2)}
                   for p in lot["pieces"] for x in p["pesees"]]
+        reference = None
+        seche = [ph for ph in lot["phases"] if ph["type"] == "seche"]
+        if seche:
+            rec = _recette(c, lot["recette_id"])
+            duree = rec["seche_type_j"] or rec["seche_type_defaut_j"]
+            d0 = seche[0]["debut"][:10]
+            pre = [p["poids_pre_seche_g"] and (1 - p["poids_pre_seche_g"] / p["poids_depart_g"]) * 100 for p in lot["pieces"]]
+            pre = [x for x in pre if x]
+            l0 = sum(pre) / len(pre) if pre else 0.0
+            reference = {"duree_j": duree, "debut": d0, "l0": round(l0, 1),
+                         "points": courbe_type(datetime.fromisoformat(d0), l0, lot["objectif_perte_pct"], duree)}
     return {"debut": lot["cree_le"][:10], "objectif": lot["objectif_perte_pct"], "series": series, "pesees": pesees,
+            "reference": reference,
             "fin_estimee": lot["fin_estimee"],
             "projections": [{"numero": p["numero"], **p["projection"]} for p in lot["pieces"] if p.get("projection")]}

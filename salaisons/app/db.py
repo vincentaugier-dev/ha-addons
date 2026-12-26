@@ -252,6 +252,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE lot ADD COLUMN commune INTEGER NOT NULL DEFAULT 0;
     UPDATE lot SET commune = 1 WHERE melee_g IS NOT NULL;   -- melee_g devient le poids brut de viande, pour tout lot
     """,
+    # 10 — durée de sèche typique de la recette (courbe type superposée à la courbe de perte)
+    """
+    ALTER TABLE recette ADD COLUMN seche_type_j INTEGER;      -- NULL : durée par défaut du produit
+    """,
 ]
 
 

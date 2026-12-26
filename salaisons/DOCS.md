@@ -131,6 +131,7 @@ Matériel, câblage, firmware ESPHome et étalonnage : voir `esphome/README.md` 
 | Perte en sèche | 1 − dernier poids / poids pré-sèche |
 | Poids estimé (pièce sans cellule) | poids avant salage × (1 − perte moyenne des témoins) |
 | Vitesse de perte | pente (moindres carrés) de la perte sur les 7 derniers jours de sèche, un point par jour : la dernière mesure du jour, cellule ou pesée du tour de cave |
+| Courbe type | perte au début de la sèche L0 + (objectif − L0) × (1 − e^(−2t/D)) / (1 − e^(−2)), D = durée de sèche typique de la recette (par défaut : saucisson 5 sem., magret 3, lonzo 10, coppa ≈ 14) : à titre indicatif |
 | Objectif atteint vers | pour chaque pièce : dernière mesure + (objectif − perte) / vitesse ; pour le lot : la pièce la plus lente |
 
 ### Contrôle « poids en hausse »
@@ -297,6 +298,7 @@ Hardware, wiring, ESPHome firmware and calibration: see `esphome/README.md` in t
 | Loss during drying | 1 − latest weight / pre-drying weight |
 | Estimated weight (piece without a cell) | weight before salting × (1 − average loss of the reference pieces) |
 | Loss rate | least-squares slope of the loss over the last 7 days of drying, one point per day: the day's latest reading, load cell or manual weighing |
+| Reference curve | loss at drying start L0 + (target − L0) × (1 − e^(−2t/D)) / (1 − e^(−2)), D = the recipe's typical drying time (defaults: saucisson 5 weeks, magret 3, lonzo 10, coppa ≈ 14): a rough guide |
 | Target reached around | per piece: latest reading + (target − loss) / rate; for the batch: the slowest piece |
 
 ### "Weight increase" check

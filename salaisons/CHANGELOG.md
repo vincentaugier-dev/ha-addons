@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- Courbe type superposée à la courbe de perte : allure habituelle d'une sèche (perte rapide au début, puis ralentissement), de la perte au début de la sèche jusqu'à l'objectif au bout de la durée de sèche typique.
+- Recettes : « Durée de sèche typique (semaines) » ; par défaut saucisson 5 semaines, magret 3, lonzo 10, coppa environ 14.
+- Migration du schéma v9 → v10.
+
 ## 0.8.1
 
 - Projection de la perte refaite : vitesse calculée sur les 7 derniers jours de sèche pour chaque pièce, avec un point par jour (dernière mesure du jour, cellule ou pesée du tour de cave), au lieu des 72 dernières heures de la cellule seule ; projection tracée depuis la dernière mesure de chaque pièce, dans sa couleur. L'objectif du lot est atteint quand la pièce la plus lente l'atteint.
