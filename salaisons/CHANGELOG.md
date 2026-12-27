@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Conditions de cave : pendant la sèche, « Dans la consigne, récemment » sur les dernières 24 h et 7 jours, à côté du temps dans la consigne depuis le début de la sèche (qui reste la base de l'indicateur bon / moyen / mauvais).
+
 ## 0.8.2
 
 - Courbe type superposée à la courbe de perte : allure habituelle d'une sèche (perte rapide au début, puis ralentissement), de la perte au début de la sèche jusqu'à l'objectif au bout de la durée de sèche typique.

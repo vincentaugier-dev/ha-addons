@@ -96,11 +96,19 @@ def bilan_climat(c, reg: dict, lot: dict) -> dict | None:
             ok = False
         dans.append(ok)
     part = round(sum(dans) / len(dans) * 100) if (ct is not None or ch is not None) else None
+    # Sèche en cours : même calcul sur les dernières 24 h et 7 jours (jusqu'au dernier relevé)
+    recent = {}
+    if part is not None and not fin:
+        dernier = datetime.fromisoformat(pts[-1]["h"])
+        for cle, heures in (("part_consigne_24h", 24), ("part_consigne_7j", 168)):
+            seuil = (dernier - timedelta(hours=heures)).isoformat()
+            sel = [ok for p, ok in zip(pts, dans) if p["h"] > seuil]
+            recent[cle] = round(sum(sel) / len(sel) * 100) if sel else None
     return {"heures": len(pts), "temp_moy": round(sum(ts) / len(ts), 1) if ts else None,
             "temp_min": min(ts) if ts else None, "temp_max": max(ts) if ts else None,
             "hr_moy": round(sum(hs) / len(hs), 1) if hs else None, "hr_min": min(hs) if hs else None,
             "hr_max": max(hs) if hs else None, "consigne_temp": ct, "consigne_hr": ch, "part_consigne": part,
-            "indicateur": None if part is None else "bon" if part >= 90 else "moyen" if part >= 70 else "mauvais"}
+            "indicateur": None if part is None else "bon" if part >= 90 else "moyen" if part >= 70 else "mauvais", **recent}
 
 
 # ---------- évaluation ----------

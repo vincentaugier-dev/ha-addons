@@ -82,7 +82,7 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
 
 Les alertes sont vérifiées à chaque collecte (*Alertes → Vérifier maintenant* pour le faire tout de suite). Une alerte s'ouvre quand sa condition apparaît et se ferme d'elle-même quand elle disparaît. Chaque nouvelle alerte crée une **notification Home Assistant** ; avec un **service de notification** (ex. `notify.mobile_app_mon_telephone`), elle arrive aussi sur le téléphone, à partir du niveau choisi. Les alertes en cours s'affichent en haut de *Lots* et de la fiche du lot ; l'onglet *Alertes* garde aussi les alertes terminées. *Vu* retire une alerte du compteur.
 
-Sur la fiche du lot, le graphique **Conditions de cave** montre la température et l'hygrométrie depuis le début du lot, sur la même échelle de jours que la courbe de perte, avec les zones de consigne. Le bilan donne les moyennes, minimums et maximums **pendant la sèche** et la part du temps passée dans la consigne : *Bon* à partir de 90 %, *Moyen* à partir de 70 %, *Mauvais* en dessous.
+Sur la fiche du lot, le graphique **Conditions de cave** montre la température et l'hygrométrie depuis le début du lot, sur la même échelle de jours que la courbe de perte, avec les zones de consigne. Le bilan donne les moyennes, minimums et maximums **pendant la sèche** et la part du temps passée dans la consigne : *Bon* à partir de 90 %, *Moyen* à partir de 70 %, *Mauvais* en dessous. Une heure compte dans la consigne si la température et l'hygrométrie restent dans l'écart toléré (Réglages). Pendant la sèche, la même part est aussi donnée sur les **dernières 24 h et 7 jours**, plus parlante au quotidien ; l'indicateur reste calculé sur toute la sèche.
 
 ### Calendrier
 
@@ -248,7 +248,7 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
 
 Alerts are checked at every collection (*Alertes → Vérifier maintenant* to run it now). An alert opens when its condition appears and closes by itself when it goes away. Every new alert creates a **Home Assistant notification**; with a **notify service** (e.g. `notify.mobile_app_my_phone`) it also reaches your phone, from the chosen level up. Active alerts show at the top of *Lots* and of the batch page; the *Alertes* tab also keeps past alerts. *Vu* (seen) removes an alert from the counter.
 
-On the batch page, the **Conditions de cave** chart shows temperature and humidity since the batch started, on the same day scale as the loss curve, with the set-point bands. The summary gives averages, minimums and maximums **during drying** and the share of time spent within the set-points: *Bon* (good) from 90 %, *Moyen* (fair) from 70 %, *Mauvais* (poor) below.
+On the batch page, the **Conditions de cave** chart shows temperature and humidity since the batch started, on the same day scale as the loss curve, with the set-point bands. The summary gives averages, minimums and maximums **during drying** and the share of time spent within the set-points: *Bon* (good) from 90 %, *Moyen* (fair) from 70 %, *Mauvais* (poor) below. An hour counts as within set-points if temperature and humidity stay inside the allowed margin (Réglages). While drying, the same share is also shown over the **last 24 h and 7 days**, more telling day to day; the indicator is still computed over the whole drying phase.
 
 ### Calendar
 

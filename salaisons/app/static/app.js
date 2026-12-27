@@ -1349,7 +1349,9 @@ function climatPanel(cl, pl) {
     b ? h("div", { class: "kpis" },
       h("div", {}, h("div", { class: "sub" }, "Température pendant la sèche"), h("div", { class: "big" }, b.temp_moy != null ? `${fmtN(b.temp_moy)} °C` : "—"), b.temp_min != null ? h("div", { class: "sub" }, `${fmtN(b.temp_min)} à ${fmtN(b.temp_max)} °C`) : null),
       h("div", {}, h("div", { class: "sub" }, "Hygrométrie pendant la sèche"), h("div", { class: "big" }, b.hr_moy != null ? `${fmtN(b.hr_moy, 0)} %` : "—"), b.hr_min != null ? h("div", { class: "sub" }, `${fmtN(b.hr_min, 0)} à ${fmtN(b.hr_max, 0)} %`) : null),
-      b.part_consigne != null ? h("div", {}, h("div", { class: "sub" }, "Temps dans la consigne"), h("div", { class: "big" }, `${b.part_consigne} %`), h("div", { class: "sub" }, `${b.heures} h relevées`)) : null)
+      b.part_consigne != null ? h("div", {}, h("div", { class: "sub" }, "Temps dans la consigne"), h("div", { class: "big" }, `${b.part_consigne} %`), h("div", { class: "sub" }, `depuis le début de la sèche (${b.heures} h relevées)`)) : null,
+      b.part_consigne_24h != null ? h("div", {}, h("div", { class: "sub" }, "Dans la consigne, récemment"), h("div", { class: "big" }, `${b.part_consigne_24h} %`),
+        h("div", { class: "sub" }, `dernières 24 h${b.part_consigne_7j != null ? ` · ${b.part_consigne_7j} % sur 7 jours` : ""}`)) : null)
       : h("div", { class: "sub" }, "Le bilan (moyennes, temps dans la consigne) se calcule à partir du début de la sèche."));
 }
 
