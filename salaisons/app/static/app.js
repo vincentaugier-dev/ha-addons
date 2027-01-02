@@ -221,6 +221,7 @@ async function viewLot(id) {
     try { await api(`lots/${l.id}/photo`, { method: "DELETE" }); toast("Photo du lot retirée"); route(); } catch (e) { toast(e.message, true); }
   }
   return [
+    scanBandeau(l),     // en premier : visible sans défiler sur le téléphone
     h("div", { class: "hero" + (l.image.source === "illustration" ? " ill" : "") },
       img(l.image.full, `Photo — ${l.recette_nom}`),
       h("div", { class: "hero-actions" },
@@ -1527,7 +1528,40 @@ async function route() {
   if (nav !== "alertes") majBadgeAlertes();
 }
 
-/* QR code scanné : la page Home Assistant est ouverte avec ?lot=CODE ; on ouvre la fiche du lot. */
+/* Pièce scannée (QR de son étiquette) : bandeau en tête de la fiche du lot pour la sortir en un appui,
+   à la date du jour, puis l'annuler si besoin. Le scan seul ne sort rien : le QR sert aussi à consulter. */
+let SCAN = null;   // { lot_id, numero, fait }
+function scanBandeau(l) {
+  if (!SCAN || SCAN.lot_id !== l.id) return null;
+  const p = l.pieces.find(x => x.numero === SCAN.numero);
+  if (!p) return null;
+  const fermer = () => { SCAN = null; route(); };
+  const bouton = (txt, cls, fn) => h("button", { type: "button", class: `btn ${cls}`, onclick: fn }, txt);
+  async function sortir() {
+    try {
+      const r = await avecControleHausse(force => api(`pieces/${p.id}/sortie`, { method: "POST", body: { date: today(), force } }));
+      if (!r) return;
+      SCAN.fait = true;
+      toast(r.toutes_sorties ? "Toutes les pièces du lot sont sorties : tu peux clore le lot." : `Pièce #${p.numero} sortie`);
+      route();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function annuler() {
+    try { await api(`pieces/${p.id}/sortie`, { method: "DELETE" }); SCAN.fait = false; toast(`Pièce #${p.numero} remise en cave`); route(); } catch (e) { toast(e.message, true); }
+  }
+  if (l.statut === "termine")
+    return h("section", { class: "panel scan" }, h("div", {}, h("strong", {}, `Pièce #${p.numero}`), h("div", { class: "sub" }, "Lot terminé : rien à sortir.")), bouton("Fermer", "", fermer));
+  if (p.sortie_le)
+    return h("section", { class: "panel scan" },
+      h("div", {}, h("strong", {}, SCAN.fait ? `Pièce #${p.numero} sortie aujourd'hui` : `Pièce #${p.numero} déjà sortie le ${fmtD(p.sortie_le)}`),
+        h("div", { class: "sub" }, `${l.type_libelle} · ${l.code}`)),
+      h("div", { class: "row" }, bouton("Annuler la sortie", "", annuler), bouton("Fermer", "", fermer)));
+  return h("section", { class: "panel scan" },
+    h("div", {}, h("strong", {}, `Pièce #${p.numero} scannée`), h("div", { class: "sub" }, `${l.type_libelle} · ${l.code} · ${p.dernier_poids_g ? fmtG(p.dernier_poids_g) + " · " : ""}perte ${fmtP(p.perte_pct)}`)),
+    h("div", { class: "row" }, bouton(`Sortir aujourd'hui`, "pri big", sortir), bouton("Juste consulter", "", fermer)));
+}
+
+/* QR code scanné : la page Home Assistant est ouverte avec ?lot=CODE[&piece=N] ; on ouvre la fiche du lot. */
 async function lienQR() {
   let t;
   try { t = window.top.location; if (t.origin !== location.origin) return; } catch { return; }
@@ -1536,6 +1570,8 @@ async function lienQR() {
   if (!code) return;
   try {
     const { id } = await api(`lot-par-code/${encodeURIComponent(code)}`);
+    const n = parseInt(q.get("piece"), 10);
+    SCAN = n ? { lot_id: id, numero: n, fait: false } : null;
     location.hash = `#/lots/${id}`;
     q.delete("lot"); q.delete("piece");
     const reste = q.toString();

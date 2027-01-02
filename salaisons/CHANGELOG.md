@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.5
+
+- Sortie par scan : scanner le QR de l'étiquette d'une pièce avec le téléphone ouvre la fiche du lot avec un bandeau « Pièce #N scannée » : **Sortir aujourd'hui** en un appui, ou *Juste consulter*. Une fois sortie, *Annuler la sortie* reste disponible. Fonctionne avec les étiquettes déjà imprimées (QR en lien ou vers l'app Home Assistant).
+
 ## 0.8.4
 
 - Correctif cellules de charge : après une coupure de plus de 24 h, la collecte restait bloquée sur une journée vide (Home Assistant ne renvoie qu'un jour d'historique si on ne précise pas la fin). Les mesures manquées sont relues depuis l'historique, dans la limite de conservation du recorder (10 jours par défaut).
