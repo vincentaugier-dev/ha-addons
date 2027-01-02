@@ -38,7 +38,7 @@ Salaisons est un outil de **suivi**. Il ne remplace ni les bonnes pratiques d'hy
    - **fumage** : mélange de bois et durée en heures ;
    - **sèche** : saisissez la **pesée pré-sèche** de chaque pièce (recommandé) ;
    - **terminer** : saisissez la pesée finale ; le lot passe en *Terminé*.
-5. **Pesées** — *Tour de cave* liste toutes les pièces des lots en cours : saisissez les poids du jour (laissez vide ce que vous ne pesez pas) et enregistrez.
+5. **Pesées** — *Tour de cave* liste toutes les pièces des lots en cours : saisissez les poids du jour (laissez vide ce que vous ne pesez pas) et enregistrez. Une pièce qui quitte la cave avant les autres (consommée, donnée…) : bouton **Sortir** sur sa ligne dans la fiche du lot, avec la date et une pesée de sortie facultative. Elle libère sa cellule, n'est plus projetée ni proposée au tour de cave, et sa ligne reste grisée ; *Annuler la sortie* la remet en cave.
 6. **Journal** — sur la fiche du lot, ajoutez des commentaires datés tout au long du process et après : *Observation*, *Problème* (signalé sur la carte du lot et dans l'historique) ou *Dégustation* avec une **note sur 5**. Chaque commentaire retient l'étape en cours à sa date et peut viser une pièce. Ils restent modifiables, même lot terminé.
 7. **Modifier** — bouton *Modifier* sur la fiche du lot : date de début, recette (même produit), notes, poids et épaisseur des pièces ; ajout ou retrait de pièces (les pesées d'une pièce retirée sont supprimées). La durée prévue de l'étape en cours est recalculée ; le code du lot ne change pas.
 8. **Fiche PDF** — bouton *Fiche PDF* sur la fiche du lot : pièces, étapes, quantités, historique des pesées, commentaires, photo.
@@ -204,7 +204,7 @@ Salaisons is a **tracking** tool. It does not replace good hygiene practice, reg
    - **smoking**: wood blend and duration in hours;
    - **drying**: enter each piece's **pre-drying weight** (recommended);
    - **finish**: enter the final weighing; the batch becomes *Terminé* (done).
-5. **Weighings** — *Tour de cave* lists every piece of the batches in progress: enter today's weights (leave blank what you don't weigh) and save.
+5. **Weighings** — *Tour de cave* lists every piece of the batches in progress: enter today's weights (leave blank what you don't weigh) and save. A piece leaving the cellar before the others (eaten, given away…): **Sortir** button on its row in the batch page, with the date and an optional exit weighing. It frees its load cell, is no longer projected or listed for weighing, and its row stays greyed out; *Annuler la sortie* puts it back.
 6. **Log** (*Journal*) — on the batch page, add dated comments throughout the process and afterwards: *Observation*, *Problème* (problem, flagged on the batch card and in the history) or *Dégustation* (tasting) with a **rating out of 5**. Each comment records the stage in progress on its date and can target one piece. They stay editable, even after the batch is finished.
 7. **Edit** — *Modifier* button on the batch page: start date, recipe (same product), notes, weight and thickness of the pieces; add or remove pieces (a removed piece's weighings are deleted). The current stage's planned end is recomputed; the batch code does not change.
 8. **PDF sheet** — *Fiche PDF* button on the batch page: pieces, stages, quantities, weighing history, comments, photo.

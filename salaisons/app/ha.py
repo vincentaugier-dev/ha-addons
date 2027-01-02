@@ -42,8 +42,12 @@ def historique(entity_id: str, depuis_local: str) -> list[tuple[str, float]]:
     """Valeurs numériques d'une entité depuis une date (heure locale), via le recorder de HA."""
     if not disponible() or not entity_id:
         return []
+    # end_time explicite : sans lui, HA ne renvoie qu'un jour à partir du début, et une coupure
+    # de plus de 24 h bloquait la collecte sur cette journée vide.
+    fin = datetime.now(timezone.utc).isoformat(timespec="seconds")
     path = (f"/history/period/{urllib.parse.quote(vers_utc(depuis_local))}"
-            f"?filter_entity_id={urllib.parse.quote(entity_id)}&minimal_response&no_attributes")
+            f"?filter_entity_id={urllib.parse.quote(entity_id)}&end_time={urllib.parse.quote(fin)}"
+            f"&minimal_response&no_attributes")
     data = _req("GET", path) or [[]]
     out = []
     for s in (data[0] if data else []):

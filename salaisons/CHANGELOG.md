@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.4
+
+- Correctif cellules de charge : après une coupure de plus de 24 h, la collecte restait bloquée sur une journée vide (Home Assistant ne renvoie qu'un jour d'historique si on ne précise pas la fin). Les mesures manquées sont relues depuis l'historique, dans la limite de conservation du recorder (10 jours par défaut).
+- Bouton « Sortir » sur chaque pièce d'un lot en cours : date et pesée de sortie facultative. La pièce libère sa cellule, n'est plus projetée ni pesée au tour de cave, et sa ligne est grisée dans le lot et le tour de cave. « Annuler la sortie » la remet en cave.
+- Migration du schéma v10 → v11.
+
 ## 0.8.3
 
 - Conditions de cave : pendant la sèche, « Dans la consigne, récemment » sur les dernières 24 h et 7 jours, à côté du temps dans la consigne depuis le début de la sèche (qui reste la base de l'indicateur bon / moyen / mauvais).

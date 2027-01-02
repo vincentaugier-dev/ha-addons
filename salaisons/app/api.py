@@ -479,7 +479,7 @@ def _estimations(c, lot: dict) -> None:
         perte = sum(p["perte_pct"] for p in tem) / len(tem)
         ref = max(p["derniere_pesee"] for p in tem)
         for p in lot["pieces"]:
-            if p["nb_mesures"] or (p["derniere_pesee"] and p["derniere_pesee"] >= ref):
+            if p["nb_mesures"] or p["sortie_le"] or (p["derniere_pesee"] and p["derniere_pesee"] >= ref):
                 continue
             p["estime"] = True
             p["dernier_poids_g"] = round(p["poids_depart_g"] * (1 - perte / 100), 1)
@@ -493,7 +493,7 @@ def _estimations(c, lot: dict) -> None:
     vits, fins, tous_atteints = [], [], True
     for p in lot["pieces"]:
         p["projection"] = None
-        if not seche or p["estime"] or lot["statut"] == "termine":
+        if not seche or p["estime"] or p["sortie_le"] or lot["statut"] == "termine":
             continue
         pts = _points_jour(c, p, seche[0]["debut"][:10])
         v = _pente(pts)
@@ -879,6 +879,8 @@ def affecter_cellule(pid: int, body: CelluleIn) -> dict:
             raise HTTPException(404, "Pièce introuvable")
         if body.cellule and p["statut"] == "termine":
             raise HTTPException(409, "Lot terminé")
+        if body.cellule and p["sortie_le"]:
+            raise HTTPException(409, "Pièce sortie : annule la sortie pour la remettre sur une cellule")
         if body.cellule:
             autre = c.execute("""SELECT l.code, pi.numero FROM piece pi JOIN lot l ON l.id = pi.lot_id
                                  WHERE pi.cellule=? AND pi.id != ? AND l.statut != 'termine'""", (body.cellule, pid)).fetchone()
@@ -889,6 +891,39 @@ def affecter_cellule(pid: int, body: CelluleIn) -> dict:
                       (body.cellule, datetime.now().isoformat(timespec="seconds") if body.cellule else None, pid))
         collecte.publier(c) if ha.disponible() else None
         return {"piece_id": pid, "cellule": body.cellule}
+
+
+class SortieIn(BaseModel):
+    date: Date | None = None
+    poids_g: float | None = Field(default=None, gt=0, le=20000)   # pesée de sortie, facultative
+    force: bool = False
+
+
+@router.post("/pieces/{pid}/sortie")
+def sortir_piece(pid: int, body: SortieIn) -> dict:
+    """Sort une pièce de la cave avant la fin du lot : elle libère sa cellule, n'est plus pesée
+    ni projetée, et garde son dernier poids (ou la pesée de sortie) dans le bilan du lot."""
+    d = body.date or date.today()
+    with db.connect() as c:
+        p = c.execute("SELECT pi.*, l.statut FROM piece pi JOIN lot l ON l.id = pi.lot_id WHERE pi.id=?", (pid,)).fetchone()
+        if not p:
+            raise HTTPException(404, "Pièce introuvable")
+        if p["statut"] == "termine":
+            raise HTTPException(409, "Lot terminé")
+        if body.poids_g:
+            _enregistrer(c, [(pid, body.poids_g, _ts(d))], "manuel", body.force)
+        c.execute("UPDATE piece SET sortie_le=?, cellule=NULL, cellule_depuis=NULL WHERE id=?", (d.isoformat(), pid))
+        collecte.publier(c) if ha.disponible() and p["cellule"] else None
+        lot = _lot(c, p["lot_id"])
+    return {"piece_id": pid, "sortie_le": d.isoformat(), "toutes_sorties": all(x["sortie_le"] for x in lot["pieces"])}
+
+
+@router.delete("/pieces/{pid}/sortie")
+def annuler_sortie(pid: int) -> dict:
+    with db.connect() as c:
+        if not c.execute("UPDATE piece SET sortie_le=NULL WHERE id=?", (pid,)).rowcount:
+            raise HTTPException(404, "Pièce introuvable")
+    return {"piece_id": pid, "sortie_le": None}
 
 
 @router.get("/cellules")

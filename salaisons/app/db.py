@@ -256,6 +256,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE recette ADD COLUMN seche_type_j INTEGER;      -- NULL : durée par défaut du produit
     """,
+    # 11 — sortie d'une pièce avant la fin du lot (consommée, donnée…) : elle n'est plus suivie
+    """
+    ALTER TABLE piece ADD COLUMN sortie_le TEXT;              -- date de sortie (NULL : encore en cave)
+    """,
 ]
 
 

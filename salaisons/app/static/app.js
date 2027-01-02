@@ -189,7 +189,31 @@ async function viewLot(id) {
   const ph = l.phase_courante;
   const enSalage = ph && ph.type === "salage_sous_vide";
   const enCm = l.salage_mode === "cm" && l.salage;
-  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enCm ? [["Épaisseur", 1]] : []), ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1], ...(enCours ? [["Objectif vers", 1]] : [])];
+  const cols = [["#", 0], ...(enCours ? [["Cellule", 0]] : []), ["Départ", 1], ...(enCm ? [["Épaisseur", 1]] : []), ...(enSalage ? [["Salage", 1], ["Sortie", 1]] : []), ["Pré-sèche", 1], ["Dernier poids", 1], ["Perte", 1], ["Perte sèche", 1], [`Cible −${fmtN(l.objectif_perte_pct)} %`, 1], ...(enCours ? [["Objectif vers", 1], ["", 1]] : [])];
+  // Sortie d'une pièce : petite ligne de saisie (date, pesée facultative) sous la pièce
+  function ouvrirSortie(p, tr) {
+    if (tr.nextSibling && tr.nextSibling.classList?.contains("sortie-form")) return tr.nextSibling.remove();
+    const poids = h("input", { inputmode: "decimal", placeholder: "facultatif", style: "width:110px", "aria-label": `Poids de sortie pièce ${p.numero}` });
+    const jour = h("input", { type: "date", value: today(), style: "width:auto" });
+    async function valider() {
+      try {
+        const r = await avecControleHausse(force => api(`pieces/${p.id}/sortie`, { method: "POST", body: { date: jour.value, poids_g: num(poids.value) || null, force } }));
+        if (!r) return;
+        toast(r.toutes_sorties ? `Pièce #${p.numero} sortie. Toutes les pièces sont sorties : tu peux clore le lot (étape « Terminé »).` : `Pièce #${p.numero} sortie`);
+        route();
+      } catch (e) { toast(e.message, true); }
+    }
+    tr.after(h("tr", { class: "sortie-form" }, h("td", { colspan: cols.length },
+      h("div", { class: "row", style: "justify-content:flex-end" },
+        h("span", { class: "sub" }, `Sortir la pièce #${p.numero} de la cave`), jour,
+        h("label", { class: "row", style: "gap:6px" }, h("span", { class: "sub" }, "Poids à la sortie (g)"), poids),
+        h("button", { type: "button", class: "btn sm pri", onclick: valider }, "Sortir"),
+        h("button", { type: "button", class: "btn sm", onclick: () => tr.nextSibling.remove() }, "Annuler")))));
+    poids.focus();
+  }
+  async function annulerSortie(p) {
+    try { await api(`pieces/${p.id}/sortie`, { method: "DELETE" }); toast(`Pièce #${p.numero} remise en cave`); route(); } catch (e) { toast(e.message, true); }
+  }
   async function changerPhoto() {
     try { if (await envoyerPhoto(`lots/${l.id}/photo`)) route(); } catch (e) { toast(e.message, true); }
   }
@@ -223,8 +247,8 @@ async function viewLot(id) {
           h("h2", {}, "Pièces"),
           h("table", {},
             h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c[1] ? "num" : null }, c[0])))),
-            h("tbody", {}, l.pieces.map(p => h("tr", {},
-              h("td", {}, p.numero), enCours ? h("td", {}, selCellule(p)) : null, h("td", { class: "num" }, fmtG(p.poids_depart_g)),
+            h("tbody", {}, l.pieces.map(p => h("tr", { class: p.sortie_le ? "sortie" : null, title: p.sortie_le ? `Sortie le ${fmtD(p.sortie_le)}` : null },
+              h("td", {}, p.numero), enCours ? h("td", {}, p.sortie_le ? h("span", { class: "sub" }, "—") : selCellule(p)) : null, h("td", { class: "num" }, fmtG(p.poids_depart_g)),
               enCm ? h("td", { class: "num" }, p.epaisseur_cm ? `${fmtN(p.epaisseur_cm)} cm` : "—") : null,
               enSalage ? (p.jours_salage ? [h("td", { class: "num" }, `${p.jours_salage} j`), h("td", { class: "num" }, fmtD(addDays(ph.debut.slice(0, 10), p.jours_salage)))]
                 : [h("td", { class: "num muted" }, "épaisseur ?"), h("td", { class: "num" }, "—")]) : null,
@@ -233,8 +257,12 @@ async function viewLot(id) {
               h("td", { class: "num" }, h("strong", {}, fmtP(p.perte_pct))),
               h("td", { class: "num" }, fmtP(p.perte_seche_pct)),
               h("td", { class: "num" }, fmtG(p.cible_g)),
-              enCours ? h("td", { class: "num" }, p.perte_pct != null && p.perte_pct >= l.objectif_perte_pct ? h("span", { class: "pill acc" }, "atteint")
-                : p.fin_estimee ? [fmtD(p.fin_estimee), h("div", { class: "sub" }, `${fmtN(p.vitesse_pct_j, 2)} %/j`)] : "—") : null))))),
+              enCours ? h("td", { class: "num" }, p.sortie_le ? h("span", { class: "pill" }, `sortie le ${fmtD(p.sortie_le)}`)
+                : p.perte_pct != null && p.perte_pct >= l.objectif_perte_pct ? h("span", { class: "pill acc" }, "atteint")
+                : p.fin_estimee ? [fmtD(p.fin_estimee), h("div", { class: "sub" }, `${fmtN(p.vitesse_pct_j, 2)} %/j`)] : "—") : null,
+              enCours ? h("td", { class: "num" }, p.sortie_le
+                ? h("button", { type: "button", class: "btn sm", title: "Remettre la pièce en cave", onclick: () => annulerSortie(p) }, "Annuler la sortie")
+                : h("button", { type: "button", class: "btn sm", title: "La pièce quitte la cave (consommée, donnée…)", onclick: e => ouvrirSortie(p, e.target.closest("tr")) }, "Sortir")) : null))))),
         avecCourbe ? h("section", { class: "panel" }, h("h2", {}, "Courbe de perte"), courbeSVG(cb, pl), legende(cb)) : null,
         avecClimat ? climatPanel(cl, pl) : null,
         l.etapes_suivantes.length ? etapeForm(l) : null,
@@ -436,7 +464,7 @@ async function viewCave() {
   async function submit(e) {
     e.preventDefault();
     const pesees = [];
-    for (const l of lots) for (const p of l.pieces) { const g = num(e.target[`p${p.id}`].value); if (g) pesees.push({ piece_id: p.id, poids_g: g }); }
+    for (const l of lots) for (const p of l.pieces) { if (p.sortie_le) continue; const g = num(e.target[`p${p.id}`].value); if (g) pesees.push({ piece_id: p.id, poids_g: g }); }
     if (!pesees.length) return toast("Aucun poids saisi", true);
     try {
       const r = await avecControleHausse(force => api("pesees", { method: "POST", body: { pesees, date: st.date, force } }));
@@ -453,11 +481,12 @@ async function viewCave() {
         h("h2", {}, `${l.type_libelle} · ${l.recette_nom} `, h("span", { class: "sub" }, `${l.code} · ${PHASES[l.phase_courante?.type] || ""}`)),
         h("table", {},
           h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", { class: "num" }, "Départ"), h("th", { class: "num" }, "Dernier poids"), h("th", { class: "num" }, "Perte"), h("th", { class: "num" }, "Cible"), h("th", { class: "num" }, "Nouveau poids (g)"))),
-          h("tbody", {}, l.pieces.map(p => h("tr", {},
+          h("tbody", {}, l.pieces.map(p => h("tr", { class: p.sortie_le ? "sortie" : null },
             h("td", {}, p.numero), h("td", { class: "num" }, fmtG(p.poids_depart_g)),
             h("td", { class: "num" }, p.dernier_poids_g ? `${p.estime ? "≈ " : ""}${fmtG(p.dernier_poids_g)} · ${sourceLabel(p)}` : "—"),
             h("td", { class: "num" }, fmtP(p.perte_pct)), h("td", { class: "num" }, fmtG(p.cible_g)),
-            h("td", { class: "num" }, h("input", { name: `p${p.id}`, inputmode: "decimal", style: "width:120px;margin-left:auto", "aria-label": `Poids ${l.code} pièce ${p.numero}` })))))))),
+            h("td", { class: "num" }, p.sortie_le ? h("span", { class: "sub" }, `sortie le ${fmtD(p.sortie_le)}`)
+              : h("input", { name: `p${p.id}`, inputmode: "decimal", style: "width:120px;margin-left:auto", "aria-label": `Poids ${l.code} pièce ${p.numero}` })))))))),
       h("div", { class: "row" }, h("button", { class: "btn pri", type: "submit" }, "Enregistrer les pesées")))
       : h("div", { class: "empty" }, "Aucun lot en cours."),
   ];

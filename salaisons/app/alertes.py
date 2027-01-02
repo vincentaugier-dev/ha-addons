@@ -143,7 +143,7 @@ def conditions(c) -> list[dict]:
                         "message": f"{nom} : fin prévue de l'étape « {cur['libelle']} » le {_d(cur['fin_prevue'])}, à passer à l'étape suivante"})
         if cur["type"] != "seche":
             continue
-        ps = [p["perte_pct"] for p in lot["pieces"] if p["perte_pct"] is not None]
+        ps = [p["perte_pct"] for p in lot["pieces"] if p["perte_pct"] is not None and not p["sortie_le"]]
         perte = sum(ps) / len(ps) if ps else None
         if perte is not None and perte >= lot["objectif_perte_pct"]:
             out.append({"cle": f"objectif:{lid}", "type": "objectif", "niveau": "info", "lot_id": lid,
