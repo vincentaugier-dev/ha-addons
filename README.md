@@ -4,6 +4,8 @@
   <b>Français</b> · <a href="README.en.md">English</a>
 </p>
 
+> Ce dépôt contient deux apps Home Assistant : **Salaisons** (ci-dessous) et **[Fermentation](fermentation/DOCS.md)**, l'inventaire des bocaux de la cave avec dates limites et étiquettes QR.
+
 # Salaisons — app Home Assistant
 
 Suivi des salaisons maison dans Home Assistant : recettes, lots, salage sous vide, étuvage, fumage, sèche, pesées et perte de poids, fiche PDF.
@@ -103,9 +105,9 @@ Dans Home Assistant, l'option **Mode développement** charge le code depuis `/sh
 
 ### Publier une version (mainteneur)
 
-1. Monter `version` dans `salaisons/config.yaml` et compléter `salaisons/CHANGELOG.md`.
+1. Monter `version` dans `salaisons/config.yaml` (ou `fermentation/config.yaml`) et compléter le `CHANGELOG.md` de l'app.
 2. Pousser sur `main`.
-3. La GitHub Action construit `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>` et pose le tag `salaisons-v<version>`.
+3. La GitHub Action construit `ghcr.io/vincentaugier-dev/amd64-addon-salaisons:<version>` et pose le tag `salaisons-v<version>` (même principe pour `fermentation`). À la toute première publication d'une app, son paquet ghcr.io est privé : le rendre public dans ses réglages sur GitHub, sinon Home Assistant ne peut pas l'installer.
 
 Un push sans changement de version ne reconstruit rien. Reconstruction forcée : Actions → Build add-on → Run workflow → *force*.
 

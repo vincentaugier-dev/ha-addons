@@ -4,6 +4,8 @@
   <a href="README.md">Français</a> · <b>English</b>
 </p>
 
+> This repository holds two Home Assistant apps: **Salaisons** (below) and **[Fermentation](fermentation/DOCS.md)**, a cellar jar inventory with best-before dates and QR labels.
+
 # Salaisons — Home Assistant app
 
 Track home-cured meats (*salaisons*) in Home Assistant: recipes, batches, vacuum curing, fermentation, smoking, drying, weighings and weight loss, PDF sheet.
