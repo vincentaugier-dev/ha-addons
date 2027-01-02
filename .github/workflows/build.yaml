@@ -1,12 +1,13 @@
 name: Build add-on
 
-# Une image par version : déclenché par tout push sur main touchant salaisons/,
-# mais ne construit que si ghcr.io ne contient pas encore la version de config.yaml.
+# Une image par app et par version : déclenché par tout push sur main touchant une app,
+# mais ne construit que si ghcr.io ne contient pas encore la version de son config.yaml.
 on:
   push:
     branches: [main]
     paths:
       - "salaisons/**"
+      - "fermentation/**"
       - ".github/workflows/build.yaml"
   workflow_dispatch:
     inputs:
@@ -23,17 +24,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
+        app: [salaisons, fermentation]
         arch: [amd64]
     env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-addon-salaisons
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-addon-${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Version
         id: v
         run: |
-          VERSION=$(grep -E '^version:' salaisons/config.yaml | sed -E 's/version: *"?([^"]+)"?/\1/')
+          VERSION=$(grep -E '^version:' ${{ matrix.app }}/config.yaml | sed -E 's/version: *"?([^"]+)"?/\1/')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: docker/login-action@v3
@@ -59,7 +62,7 @@ jobs:
       - uses: docker/build-push-action@v6
         if: steps.exists.outputs.skip == 'false'
         with:
-          context: salaisons
+          context: ${{ matrix.app }}
           platforms: linux/${{ matrix.arch }}
           push: true
           build-args: |
@@ -68,11 +71,11 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
             ${{ env.IMAGE }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
 
       - name: Tag git de la version
         if: steps.exists.outputs.skip == 'false'
         run: |
-          TAG="salaisons-v${{ steps.v.outputs.version }}"
+          TAG="${{ matrix.app }}-v${{ steps.v.outputs.version }}"
           git tag -f "$TAG" && git push -f origin "$TAG"

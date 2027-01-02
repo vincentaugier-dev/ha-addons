@@ -1,0 +1,20 @@
+name: Fermentation
+version: "0.1.0"
+slug: fermentation
+description: Inventaire des bocaux et fermentations de la cave, dates limites et étiquettes QR
+url: https://github.com/vincentaugier-dev/ha-addons/tree/main/fermentation
+arch:
+  - amd64
+image: ghcr.io/vincentaugier-dev/{arch}-addon-fermentation
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8098
+panel_icon: mdi:chili-medium
+panel_title: Fermentation
+homeassistant_api: true
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)

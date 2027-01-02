@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="{{BASE}}">
+<title>Fermentation</title>
+<link rel="stylesheet" href="static/app.css?v={{VERSION}}">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">Fermentation</a>
+  <nav>
+    <a href="#/" data-nav="manger">À manger</a>
+    <a href="#/stock" data-nav="stock">Stock</a>
+    <a href="#/scanner" data-nav="scanner">Scanner</a>
+    <a href="#/sorties" data-nav="sorties">Sorties</a>
+    <a href="#/produits" data-nav="produits">Produits</a>
+    <a href="#/reglages" data-nav="reglages">Réglages</a>
+  </nav>
+  <a class="ver" href="https://github.com/vincentaugier-dev/ha-addons" target="_blank" rel="noopener" title="Code source (AGPL-3.0)">v{{VERSION}} · source</a>
+</header>
+<main id="view"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="static/scan.js?v={{VERSION}}"></script>
+<script src="static/app.js?v={{VERSION}}"></script>
+</body>
+</html>
